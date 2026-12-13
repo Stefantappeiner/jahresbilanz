@@ -133,10 +133,55 @@ main{padding:0 clamp(16px,3vw,36px) 40px}
   <input id="q" type="search" placeholder="Suchen …" aria-label="Buchungen durchsuchen">
   <div class="pills" role="group" aria-label="Filter"><button data-f="" aria-pressed="true">Alle</button><button data-f="in" aria-pressed="false">Einnahmen</button><button data-f="out" aria-pressed="false">Ausgaben</button></div>
   <select id="qm" aria-label="Monat" style="width:auto"><option value="">Ganzes Jahr</option></select>
+  <button type="button" data-go="kontoauszug" style="margin-left:auto">Kontoauszug einlesen …</button>
  </div>
  <div class="card" style="padding:6px 8px">
   <div class="scroll"><table id="list" class="stack"><thead><tr><th>Datum</th><th>Beschreibung</th><th class="num">Netto</th><th class="num">MwSt</th><th class="num">Brutto</th></tr></thead><tbody></tbody></table></div>
   <div class="sum mut" id="sum"></div>
+ </div>
+</section>
+
+<style>
+.drop{border:2px dashed var(--line);border-radius:var(--r);padding:28px;text-align:center;background:var(--card);display:grid;gap:10px;justify-items:center}
+.drop.over{border-color:var(--blue);background:var(--soft)}
+.steps{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0 0 16px;padding:0;list-style:none;font-size:14px;color:var(--mut)}
+.steps li.on{color:var(--blue);font-weight:600}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin-bottom:12px}
+#bt td{vertical-align:middle;padding:8px 10px}
+#bt input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--blue)}
+#bt td input:not([type]),#bt td select{min-height:38px;padding:6px 8px;font-size:14px}
+#bt td select{min-width:88px}#bt td input:not([type]){min-width:240px}
+#bt tr.off td:not(:first-child){opacity:.45}
+.bsum{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;padding:12px 4px 4px;font-size:14px}
+.bsum .r{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:860px){.bsum{bottom:64px}}
+</style>
+<section id="v-kontoauszug" class="view" hidden>
+ <ol class="steps"><li id="s1" class="on">1 · Datei wählen</li><li id="s2">2 · Vorschau prüfen</li><li id="s3">3 · Übernehmen</li></ol>
+ <div id="bStart">
+  <label class="drop" id="drop">
+   <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color:var(--blue)"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+   <b>Kontoauszug hierher ziehen oder klicken</b>
+   <span class="small mut">PDF, CSV, Excel (.xlsx/.xls) oder CAMT.053 (.xml) aus dem Online-Banking</span>
+   <input id="bFile" type="file" accept=".csv,.txt,.xlsx,.xls,.xml,.pdf" style="position:absolute;width:1px;height:1px;opacity:0">
+  </label>
+  <div class="row" style="margin-top:12px"><button type="button" id="bDemo" class="link">Beispiel-Kontoauszug ausprobieren</button></div>
+  <details class="small mut" style="margin-top:14px"><summary style="cursor:pointer;min-height:32px">Wo finde ich die Datei?</summary><p>Im Online-Banking beim Konto „Umsätze“ bzw. „Movimenti“ öffnen, Zeitraum wählen und „Export“ / „Esporta“ als CSV, Excel, CAMT.053 (XML) oder PDF wählen. Am zuverlässigsten sind CSV und CAMT.053; bei PDF bitte die Vorzeichen in der Vorschau prüfen. Eingescannte PDFs (nur Bild) können nicht gelesen werden. Die Datei wird nur gelesen und nirgends hochgeladen.</p></details>
+ </div>
+ <div id="bPrev" hidden>
+  <div class="card" style="padding:14px 16px;margin-bottom:12px">
+   <div class="row" style="justify-content:space-between"><span><b id="bName"></b> <span class="small mut" id="bInfo"></span></span><button type="button" id="bReset">Andere Datei</button></div>
+   <details id="bMapW" style="margin-top:8px"><summary class="small" style="cursor:pointer;min-height:32px">Spalten zuordnen</summary><div class="map" id="bMap"></div></details>
+  </div>
+  <div class="tools">
+   <button type="button" id="bAll">Alle auswählen</button><button type="button" id="bNone">Keine</button>
+   <label class="small mut" style="display:inline-flex;gap:8px;align-items:center">MwSt für ausgewählte: <select id="bRate" style="width:auto"><option value="">–</option><option value="22">22 %</option><option value="10">10 %</option><option value="4">4 %</option><option value="0">0 % / befreit</option><option value="rc">Reverse Charge</option></select></label>
+  </div>
+  <div class="card" style="padding:6px 8px">
+   <div class="scroll"><table id="bt" class="stack"><thead><tr><th><span class="small">Übern.</span></th><th>Datum</th><th>Beschreibung</th><th class="num">Betrag (brutto)</th><th>MwSt</th><th class="num">Netto</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div>
+   <div class="bsum"><span id="bS"></span><div class="r"><button type="button" data-go="buchungen">Abbrechen</button><button type="button" class="pri" id="bGo">Übernehmen</button></div></div>
+  </div>
+  <p class="small mut">Kontobewegungen sind Bruttobeträge – die App rechnet mit dem gewählten MwSt-Satz auf netto zurück. Steuerzahlungen (F24) und Umbuchungen sind vorab abgewählt; mögliche Doppelungen mit vorhandenen Buchungen werden markiert.</p>
  </div>
 </section>
 
@@ -336,12 +381,12 @@ function calc(){
 }
 
 // ---- Ansichten
-const VIEWS={uebersicht:'Übersicht',buchungen:'Buchungen',mwst:'MwSt-Abrechnung',firma:'Firmendaten',einstellungen:'Einstellungen'};
+const VIEWS={uebersicht:'Übersicht',buchungen:'Buchungen',mwst:'MwSt-Abrechnung',firma:'Firmendaten',einstellungen:'Einstellungen',kontoauszug:'Kontoauszug einlesen'};
 let view='uebersicht';
 function route(){view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'uebersicht';
  for(const k in VIEWS)$('#v-'+k).hidden=k!==view;
- $$('.nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===view?'page':'false'));
- $('#title').textContent=VIEWS[view];$('#year').style.display=['firma','einstellungen'].includes(view)?'none':'';
+ $$('.nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===(view==='kontoauszug'?'buchungen':view)?'page':'false'));
+ $('#title').textContent=VIEWS[view];$('#year').style.display=['firma','einstellungen','kontoauszug'].includes(view)?'none':'';
  if(view==='uebersicht')draw();scrollTo(0,0)}
 addEventListener('hashchange',route);
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)location.hash=g.dataset.go});
@@ -369,7 +414,7 @@ let flt='';
 function renderList(E){
  const q=$('#q').value.toLowerCase(),mo=$('#qm').value;
  const L=E.filter(e=>(!flt||e.t===flt)&&(!mo||e.d.slice(5,7)===mo)&&(!q||e.x.toLowerCase().includes(q))).sort((a,b)=>b.d.localeCompare(a.d));
- $('#list tbody').innerHTML=L.map(e=>{const v=vatOf(e);return`<tr data-id="${esc(e.id)}"><td>${esc(dmy(e.d))}</td><td><span class="dot" style="display:inline-block;margin-right:8px;background:var(--${e.t})"></span>${esc(e.x)}${e.t==='out'&&(e.a??100)<100?` <span class="tag">${esc(e.a)} % abziehbar</span>`:''}</td><td class="num am" style="color:var(--${e.t})">${e.t==='in'?'+':'−'}${f(e.n)}</td><td class="num">${e.r==='rc'?'<span class="tag">Reverse Charge</span>':f(v)+' <span class="small mut">'+esc(e.r)+' %</span>'}</td><td class="num">${f(e.n+v)}</td></tr>`}).join('')||'<tr><td colspan="5" class="mut">Keine Buchungen gefunden.</td></tr>';
+ $('#list tbody').innerHTML=L.map(e=>{const v=vatOf(e);return`<tr data-id="${esc(e.id)}"><td>${esc(dmy(e.d))}</td><td><span class="dot" style="display:inline-block;margin-right:8px;background:var(--${e.t})"></span>${esc(e.x)}${e.src==='bank'?' <span class="tag">Bank</span>':''}${e.t==='out'&&(e.a??100)<100?` <span class="tag">${esc(e.a)} % abziehbar</span>`:''}</td><td class="num am" style="color:var(--${e.t})">${e.t==='in'?'+':'−'}${f(e.n)}</td><td class="num">${e.r==='rc'?'<span class="tag">Reverse Charge</span>':f(v)+' <span class="small mut">'+esc(e.r)+' %</span>'}</td><td class="num">${f(e.n+v)}</td></tr>`}).join('')||'<tr><td colspan="5" class="mut">Keine Buchungen gefunden.</td></tr>';
  const si=L.filter(e=>e.t==='in').reduce((s,e)=>s+e.n,0),so=L.filter(e=>e.t==='out').reduce((s,e)=>s+e.n,0);
  $('#sum').innerHTML=`<span>${L.length} Buchungen</span><span>Einnahmen <b style="color:var(--in)">${f(si)}</b></span><span>Ausgaben <b style="color:var(--out)">${f(so)}</b></span>`;
 }
@@ -483,6 +528,128 @@ $('#imp').addEventListener('click',()=>doImport($('#csv').value));
 $('#file').addEventListener('change',async ev=>{const fl=ev.target.files[0];ev.target.value='';if(fl)doImport(await fl.text())});
 $('#exp').addEventListener('click',async()=>{const R=calc();const t='Datum;Art;Beschreibung;Netto;MwSt;Abziehbar\n'+[...R.E].sort((a,b)=>a.d.localeCompare(b.d)).map(e=>[dmy(e.d),e.t==='in'?'Einnahme':'Ausgabe',e.x.replace(/;/g,','),e.n.toFixed(2).replace('.',','),e.r.toUpperCase(),e.a??100].join(';')).join('\n');
  $('#csv').value=t;try{await navigator.clipboard.writeText(t);toast('CSV in die Zwischenablage kopiert')}catch(e){toast('CSV steht im Textfeld – markieren und kopieren')}});
+
+// ---- Kontoauszug einlesen
+let B={rows:[],head:[],map:{},items:[],name:''};
+const normT=s=>String(s??'').replace(/\s+/g,' ').trim();
+function parseDate(v){if(v instanceof Date&&!isNaN(v))return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0');
+ const s=String(v??'').trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];
+ m=s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);if(m){let y=+m[3];if(y<100)y+=2000;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}return null}
+function parseAmt(v){if(typeof v==='number')return v;let s=String(v??'').replace(/[€\s]|EUR/gi,'');if(!s)return null;let neg=false;
+ if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
+ if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');
+ const n=parseFloat(s);return isFinite(n)?(neg?-n:n):null}
+function csvRows(txt){const first=txt.split(/\r?\n/).slice(0,30).join('\n');const sep=[';','\t',','].map(c=>[c,(first.match(new RegExp(c==='\t'?'\t':'\\'+c,'g'))||[]).length]).sort((a,b)=>b[1]-a[1])[0][0];
+ const rows=[];let row=[],cur='',q=false;for(let i=0;i<txt.length;i++){const c=txt[i];
+  if(q){if(c==='"'){if(txt[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+  else if(c==='"')q=true;else if(c===sep){row.push(cur);cur=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&txt[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=c}
+ if(cur||row.length){row.push(cur);rows.push(row)}return rows.filter(r=>r.some(x=>String(x).trim()))}
+function guessMap(rows){
+ // Kopfzeile = letzte Zeile vor der ersten Zeile mit Datum + Betrag
+ let start=rows.findIndex(r=>r.some(c=>parseDate(c))&&r.some(c=>/\d[.,]\d{2}\s*-?$/.test(String(c).trim())||typeof c==='number'));if(start<0)start=0;
+ const head=start>0?rows[start-1].map(normT):rows[0].map((_,i)=>'Spalte '+(i+1));const data=rows.slice(start);
+ const H=head.map(x=>x.toLowerCase()),find=re=>H.findIndex(x=>re.test(x));
+ const nC=Math.max(...data.slice(0,50).map(r=>r.length));const score=fn=>[...Array(nC).keys()].map(i=>data.slice(0,50).filter(r=>fn(r[i])).length);
+ let d=find(/buchung|data cont|data op|^datum|^data$|booking|date/);if(d<0){const s=score(c=>parseDate(c));d=s.indexOf(Math.max(...s))}
+ let soll=find(/soll|dare|uscit|addebit|lastschrift|debit/),haben=find(/haben|avere|entrat|accredit|gutschrift|credit/),a=find(/betrag|importo|amount|umsatz/);
+ if(a<0&&(soll<0||haben<0)){const s=score(c=>parseAmt(c)!==null&&!parseDate(c));a=s.indexOf(Math.max(...s))}
+ let t=find(/verwendung|beschreib|causale|descri|text|zweck|dettagli|description|bezeichnung/);
+ if(t<0){const s=[...Array(nC).keys()].map(i=>i===d||i===a?0:data.slice(0,50).reduce((x,r)=>x+String(r[i]??'').length,0));t=s.indexOf(Math.max(...s))}
+ const p=find(/empf|auftraggeber|beg[uü]nstig|ordinante|beneficiar|name|controparte/);
+ return{head,data,map:{d,t,p:p===t?-1:p,a:(soll>=0&&haben>=0&&!/betrag|importo/.test(H[a]||''))?-1:a,soll,haben}}}
+function rule(txt,amt){const s=txt.toLowerCase();
+ if(/\bf24\b|delega|imposte|tribut|steuerzahl|agenzia entrate|iva\b/.test(s))return{on:false,r:'0',h:'Steuerzahlung – meist keine Betriebsausgabe'};
+ if(/giroconto|umbuchung|übertrag|trasferimento tra|eigen/.test(s))return{on:false,r:'0',h:'Umbuchung'};
+ if(/stipend|gehalt|lohn|salari|inps|inail|cassa edile/.test(s))return{on:true,r:'0',h:'Lohn/Abgaben – ohne MwSt'};
+ if(/commission|spese|gebühr|gebuehr|kontoführ|canone|bollo|zinsen|interess|assicura|versicher|prämie/.test(s))return{on:true,r:'0',h:'Bank/Versicherung – ohne MwSt'};
+ if(/carbur|tankstelle|diesel|benzin|eni |q8|ip |tamoil|agip/.test(s)&&amt<0)return{on:true,r:'22',a:40,h:'Treibstoff – 40 % abziehbar?'};
+ return{on:true,r:'22',h:''}}
+function buildItems(list){
+ const base=demo?[]:entries,keys=new Set(base.map(e=>e.bk).filter(Boolean));
+ B.items=list.filter(x=>x.d&&x.amt).map((x,i)=>{const R=rule(x.x,x.amt),bk=x.d+'|'+x.amt.toFixed(2)+'|'+x.x.slice(0,40);
+  let h=R.h,on=R.on;
+  if(keys.has(bk)){on=false;h='bereits importiert'}
+  else{const dup=base.find(e=>e.src!=='bank'&&Math.abs(r2(e.n+vatOf(e))-Math.abs(x.amt))<0.01&&(e.t==='in')===(x.amt>0)&&Math.abs(new Date(e.d)-new Date(x.d))<=10*864e5);
+   if(dup){on=false;h='mögliches Duplikat: „'+dup.x+'“'}}
+  if(x.unsure&&!h)h='Vorzeichen prüfen';
+  return{i,on,d:x.d,x:x.x.slice(0,140),amt:x.amt,r:R.r,a:R.a||100,h,bk}});renderB()}
+function fromTable(){const{data,map:m}=B;
+ buildItems(data.map(r=>{let amt=m.a>=0?parseAmt(r[m.a]):((parseAmt(r[m.haben])||0)-Math.abs(parseAmt(r[m.soll])||0));
+  const x=normT([m.p>=0?r[m.p]:'',r[m.t]].filter(Boolean).join(' – '));return{d:parseDate(r[m.d]),x:x||'(ohne Text)',amt:amt?r2(amt):0}}))}
+function camt(txt){const doc=new DOMParser().parseFromString(txt,'application/xml');const T=(el,n)=>el.getElementsByTagNameNS('*',n)[0];
+ return[...doc.getElementsByTagNameNS('*','Ntry')].map(n=>{const amt=+(T(n,'Amt')?.textContent||0),cd=T(n,'CdtDbtInd')?.textContent;
+  const dt=T(T(n,'BookgDt')||n,'Dt')?.textContent||T(T(n,'BookgDt')||n,'DtTm')?.textContent||'';
+  const nm=cd==='CRDT'?T(n,'Dbtr')&&T(T(n,'Dbtr'),'Nm'):T(n,'Cdtr')&&T(T(n,'Cdtr'),'Nm');
+  const u=[...n.getElementsByTagNameNS('*','Ustrd')].map(x=>x.textContent).join(' ')||T(n,'AddtlNtryInf')?.textContent||'';
+  return{d:parseDate(dt.slice(0,10)),x:normT([nm?.textContent,u].filter(Boolean).join(' – '))||'(ohne Text)',amt:r2(cd==='DBIT'?-amt:amt)}})}
+const loadXLSX=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{const t=document.createElement('script');t.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';t.onload=ok;t.onerror=()=>no('Excel-Leser nicht verfügbar');document.head.appendChild(t)};document.head.appendChild(s)});
+const loadPDF=()=>window.pdfjsLib?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/pdf.min.js';
+ s.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';ok()};s.onerror=()=>no('PDF-Leser nicht verfügbar');document.head.appendChild(s)});
+async function pdfItems(buf){await loadPDF();const doc=await pdfjsLib.getDocument({data:buf}).promise;const out=[];let col=null,pend=null,anyText=false;
+ const AM=/^-?\d{1,3}(?:[.\s]?\d{3})*,\d{2}-?$|^-?\d+\.\d{2}$/;
+ for(let pn=1;pn<=doc.numPages;pn++){const pg=await doc.getPage(pn),tc=await pg.getTextContent();
+  const its=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:Math.round(i.transform[5]),w:i.width||0}));if(its.length)anyText=true;
+  const lines=[];for(const it of its.sort((a,b)=>b.y-a.y||a.x-b.x)){const L=lines.find(l=>Math.abs(l.y-it.y)<=2);if(L)L.i.push(it);else lines.push({y:it.y,i:[it]})}
+  for(const L of lines){L.i.sort((a,b)=>a.x-b.x);const txt=L.i.map(i=>i.s).join(' '),lo=txt.toLowerCase();
+   // Kopfzeile: Spalten für Soll/Haben/Saldo merken
+   const hx=re=>{const i=L.i.find(i=>re.test(i.s.toLowerCase()));return i?i.x+i.w/2:null};
+   const dx=hx(/^(soll|dare|addebiti|uscite|belastung|ausgang)/),cx=hx(/^(haben|avere|accrediti|entrate|gutschrift|eingang)/);
+   if(dx&&cx){col={d:dx,c:cx,s:hx(/^saldo/)};continue}
+   const parts=L.i.flatMap(i=>i.s.split(/\s{2,}/).map(s=>({s,x:i.x,w:i.w})));
+   const di=parts.findIndex(p=>parseDate(p.s));
+   if(di>=0&&di<=2&&!/saldo (iniziale|finale|precedente|anfang|end|neu|alt)|^saldo\b/.test(lo)){
+    let am=parts.filter(p=>AM.test(p.s.replace(/\s/g,'')));
+    if(col&&col.s)am=am.filter(p=>Math.abs(p.x+p.w-col.s)>Math.abs(p.x+p.w-col.d)||Math.abs(p.x+p.w-col.s)>Math.abs(p.x+p.w-col.c));
+    if(!am.length){continue}
+    const a=am[am.length-1];let v=parseAmt(a.s.replace(/\s/g,''));let sure=/-/.test(a.s);
+    if(!sure&&col){const c=a.x+a.w/2;v=Math.abs(c-col.d)<Math.abs(c-col.c)?-Math.abs(v):Math.abs(v);sure=true}
+    const rest=parts.filter((p,k)=>k!==di&&!AM.test(p.s.replace(/\s/g,''))&&!parseDate(p.s)).map(p=>p.s).join(' ');
+    pend={d:parseDate(parts[di].s),x:normT(rest),amt:r2(v),unsure:!sure};out.push(pend)}
+   else if(pend&&L.i[0].x>40&&!AM.test(txt)&&txt.length<160&&!/^seite|^pagina|^page/i.test(txt)){pend.x=normT(pend.x+' '+txt)}
+   else pend=null}}
+ if(!anyText)throw 'Das PDF enthält keinen lesbaren Text (eingescannt?). Bitte CSV oder CAMT.053 aus dem Online-Banking verwenden.';
+ return out}
+async function readBank(name,getText,getBuf){
+ B.name=name;let rows=null;
+ try{if(/\.pdf$/i.test(name)){const it=await pdfItems(await getBuf());$('#bMapW').hidden=true;$('#bInfo').textContent='PDF · '+it.length+' Bewegungen erkannt';showPrev();buildItems(it);if(!it.length)toast('Im PDF wurden keine Bewegungen erkannt – bitte CSV oder CAMT.053 versuchen');return}
+  if(/\.xml$/i.test(name)){const it=camt(await getText());B.head=[];B.data=[];$('#bMapW').hidden=true;$('#bInfo').textContent='CAMT.053 · '+it.length+' Bewegungen';showPrev();buildItems(it);return}
+  if(/\.xlsx?$/i.test(name)){await loadXLSX();const wb=XLSX.read(await getBuf(),{type:'array',cellDates:true});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''})}
+  else{let t=await getText();if(t.includes('\uFFFD')&&getBuf){t=new TextDecoder('windows-1252').decode(await getBuf())}rows=csvRows(t)}
+  const g=guessMap(rows);B.head=g.head;B.data=g.data;B.map=g.map;$('#bMapW').hidden=false;
+  $('#bInfo').textContent=(/\.xlsx?$/i.test(name)?'Excel':'CSV')+' · '+g.data.length+' Zeilen';renderMap();showPrev();fromTable()}
+ catch(e){toast('Datei konnte nicht gelesen werden: '+e)}}
+function renderMap(){const o=(v,l)=>`<option value="-1">–</option>`+B.head.map((x,i)=>`<option value="${i}" ${i===v?'selected':''}>${esc(x||'Spalte '+(i+1))}</option>`).join('');
+ $('#bMap').innerHTML=[['d','Datum'],['t','Text / Verwendungszweck'],['p','Name (optional)'],['a','Betrag (+/−)'],['soll','oder: Soll / Ausgang'],['haben','oder: Haben / Eingang']].map(([k,l])=>`<div><label class="f">${l}</label><select data-m="${k}">${o(B.map[k])}</select></div>`).join('')}
+$('#bMap').addEventListener('change',e=>{const k=e.target.dataset.m;if(!k)return;B.map[k]=+e.target.value;fromTable()});
+function showPrev(){$('#bStart').hidden=true;$('#bPrev').hidden=false;$('#bName').textContent=B.name;$('#s1').className='';$('#s2').className='on'}
+function resetB(){$('#bStart').hidden=false;$('#bPrev').hidden=true;$('#s1').className='on';$('#s2').className='';B.items=[]}
+function renderB(){
+ $('#bt tbody').innerHTML=B.items.map(it=>{const nt=it.r==='rc'?it.amt:r2(it.amt/(1+(+it.r)/100));return`<tr data-i="${it.i}" class="${it.on?'':'off'}"><td><input type="checkbox" data-k="on" ${it.on?'checked':''} aria-label="übernehmen"></td><td style="white-space:nowrap">${esc(dmy(it.d))}</td><td style="min-width:220px"><input data-k="x" value="${esc(it.x)}" aria-label="Beschreibung"></td><td class="num" style="font-weight:600;color:var(--${it.amt>0?'in':'out'})">${it.amt>0?'+':'−'}${f(Math.abs(it.amt))} <button type="button" data-flip title="Einnahme ⇄ Ausgabe umdrehen" aria-label="Vorzeichen umdrehen" style="min-height:30px;padding:0 8px;font-size:13px;margin-left:4px">⇄</button></td><td><select data-k="r" aria-label="MwSt">${['22','10','4','0','rc'].map(r=>`<option value="${r}" ${r===it.r?'selected':''}>${r==='rc'?'RC':r==='0'?'0 %':r+' %'}</option>`).join('')}</select></td><td class="num">${f(Math.abs(nt))}</td><td class="small mut">${esc(it.h)}</td></tr>`}).join('')||'<tr><td colspan="7" class="mut">Keine Bewegungen erkannt – bitte Spalten zuordnen.</td></tr>';
+ sumB()}
+function sumB(){const S2=B.items.filter(x=>x.on),pi=S2.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0),po=S2.filter(x=>x.amt<0).reduce((s,x)=>s-x.amt,0);
+ $('#bS').innerHTML=`<b>${S2.length}</b> von ${B.items.length} ausgewählt · Eingänge <b style="color:var(--in)">${f(pi)}</b> · Ausgänge <b style="color:var(--out)">${f(po)}</b>`;
+ $('#bGo').textContent=S2.length+' Buchungen übernehmen';$('#bGo').disabled=!S2.length}
+$('#bt').addEventListener('click',e=>{if(!e.target.closest('[data-flip]'))return;const it=B.items.find(x=>x.i==e.target.closest('tr').dataset.i);it.amt=-it.amt;it.bk=it.d+'|'+it.amt.toFixed(2)+'|'+it.x.slice(0,40);renderB()});
+$('#bt').addEventListener('input',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const it=B.items.find(x=>x.i==tr.dataset.i),k=e.target.dataset.k;
+ if(k==='on'){it.on=e.target.checked;tr.className=it.on?'':'off';sumB()}else if(k==='x')it.x=e.target.value;else if(k==='r'){it.r=e.target.value;renderB()}});
+$('#bAll').addEventListener('click',()=>{B.items.forEach(x=>x.on=true);renderB()});
+$('#bNone').addEventListener('click',()=>{B.items.forEach(x=>x.on=false);renderB()});
+$('#bRate').addEventListener('change',e=>{if(!e.target.value)return;B.items.filter(x=>x.on).forEach(x=>x.r=e.target.value);e.target.value='';renderB()});
+$('#bReset').addEventListener('click',resetB);
+$('#bGo').addEventListener('click',()=>{const S2=B.items.filter(x=>x.on);if(!S2.length)return;leaveDemo();
+ const add=S2.map(x=>{const t=x.amt>0?'in':'out',g=Math.abs(x.amt);return{id:uid(),d:x.d,t,x:x.x||'(ohne Text)',n:x.r==='rc'?g:r2(g/(1+(+x.r)/100)),r:x.r,a:t==='out'?x.a:100,src:'bank',bk:x.bk}});
+ entries.push(...add);const ys=add.map(e=>+e.d.slice(0,4));S.year=Math.max(...ys);years();render();markDirty();
+ $('#s2').className='';$('#s3').className='on';toast(add.length+' Buchungen aus dem Kontoauszug übernommen',()=>{const ids=new Set(add.map(e=>e.id));entries=entries.filter(e=>!ids.has(e.id));render();markDirty()});
+ resetB();location.hash='buchungen'});
+const pickB=fl=>{if(fl)readBank(fl.name,()=>fl.text(),async()=>new Uint8Array(await fl.arrayBuffer()))};
+$('#bFile').addEventListener('change',e=>{pickB(e.target.files[0]);e.target.value=''});
+const dz=$('#drop');['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>pickB(e.dataTransfer.files[0]));
+$('#bDemo').addEventListener('click',e=>{e.preventDefault();const y=S.year;const L=[['Raiffeisenkasse – Kontoauszug',''],['IBAN IT00 X000 0000 0000 0000 0000 000',''],[''],['Buchungsdatum;Valuta;Verwendungszweck;Betrag EUR']];
+ const m=[['03.02','Bonifico da Rossi Bau GmbH – Rechnung 04/'+y,'12.200,00'],['05.02','Pagamento POS Elektrogroßhandel Sonepar','-1.586,00'],['07.02','Pagamento POS ENI Stazione Bruneck','-85,40'],['10.02','Bonifico da Hotel Alpenrose – Fattura 05/'+y,'7.480,00'],['15.02','Stipendio Mitarbeiter Jänner','-2.150,00'],['16.02','Delega F24 – IVA e ritenute','-1.312,55'],['20.02','Addebito SDD Telekom Italia','-61,00'],['28.02','Spese tenuta conto','-12,50'],['28.02','Giroconto su conto risparmio','-3.000,00']];
+ const txt=L.map(r=>r.join(';')).join('\n')+'\n'+m.map(([d,t,a])=>d+'.'+y+';'+d+'.'+y+';"'+t+'";'+a).join('\n');
+ readBank('Beispiel-Kontoauszug.csv',async()=>txt)});
 
 // ---- Auto-Update (Desktop-App)
 if(T&&T.updater){(async()=>{try{const up=await T.updater.check();if(!up)return;
