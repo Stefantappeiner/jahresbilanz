@@ -43,6 +43,8 @@ table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;border-bottom:1
 .seg button{border:0;border-radius:0;background:transparent;color:#fff}
 .seg button[aria-pressed=true]{background:#fff;color:var(--blue)}
 #st{font-size:13px;color:#dfe6ff}
+#save{background:#fff;color:var(--blue);border:0;font-weight:600}
+#save.dirty{background:#ff9d00;color:#1a1000}
 </style>
 <style>
 #upd{display:none;background:#ff9d00;color:#1a1000}
@@ -52,13 +54,45 @@ table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;border-bottom:1
 <div id="upd" role="status"><div class="wrap"><span id="updT">Neue Version verfügbar.</span><button id="updB" type="button">Jetzt installieren und neu starten</button><button id="updL" type="button" style="background:transparent;color:inherit;border:1px solid #1a100060">Später</button></div></div>
 <header class="strip"><div class="wrap">
   <div><label class="note" for="firm" style="color:#dfe6ff;display:block">Firma · Steuerjahr</label>
-  <h1><input id="firm" value="Meine Firma" aria-label="Firmenname" size="14"></h1></div>
+  <h1><input id="firm" value="Meine Firma" aria-label="Firmenname" size="14"></h1>
+  <div id="coLine" style="font-size:14px;color:#dfe6ff;margin-top:4px"></div></div>
   <div class="ctl">
     <select id="year" aria-label="Steuerjahr"></select>
     <div class="seg" role="group" aria-label="MwSt-Abrechnung"><button id="pm" aria-pressed="false">monatlich</button><button id="pq" aria-pressed="true">vierteljährlich</button></div>
-    <span id="st">wird geladen …</span>
+    <button id="save" type="button" title="Speichern (Strg+S)">Speichern</button>
+    <span id="st" aria-live="polite">wird geladen …</span>
   </div>
 </div></header>
+
+<style>
+.co{border-bottom:1px solid var(--line)}
+.co summary::before{content:'▸';margin-right:10px;color:var(--blue)}.co details[open]>summary::before{content:'▾'}
+.co summary{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;font-size:18px}
+.cogrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px 14px;padding-bottom:20px}
+.cogrid label{font-size:13px;color:var(--mut);display:block;margin-bottom:3px}
+.cogrid h3{grid-column:1/-1;font:600 15px Inter,sans-serif;margin:10px 0 0}
+.savebox{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding-bottom:20px}
+.savebox>div{min-width:200px}
+</style>
+<div class="co"><div class="wrap">
+ <details id="coBox"><summary>Firmendaten</summary>
+  <div class="cogrid" id="coGrid"></div>
+ </details>
+ <details id="svBox"><summary>Speichern und Datensicherung</summary>
+  <div class="savebox">
+   <div><label class="note" for="auto">Automatisch speichern</label><select id="auto">
+    <option value="off">Aus – nur mit „Speichern“ / Strg+S</option>
+    <option value="0">Sofort nach jeder Änderung</option>
+    <option value="1">Jede Minute</option>
+    <option value="5">Alle 5 Minuten</option>
+    <option value="10">Alle 10 Minuten</option>
+    <option value="30">Alle 30 Minuten</option></select></div>
+   <button id="bkExp" type="button">Sicherung speichern unter …</button>
+   <label class="note" style="display:inline-flex;gap:8px;align-items:center;min-height:44px">Sicherung laden: <input id="bkImp" type="file" accept=".json" style="width:auto;border:0;min-height:auto"></label>
+  </div>
+  <p class="note" id="svInfo" style="margin:-8px 0 20px"></p>
+ </details>
+</div></div>
 
 <style>
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}
@@ -161,6 +195,19 @@ details{margin-top:18px}summary{cursor:pointer;font-weight:500;min-height:44px;d
   </details>
 </div></section>
 
+<style>
+#dlg{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+#dlg>div{background:var(--bg);color:var(--ink);border-radius:10px;padding:22px;max-width:440px;width:100%}
+#dlg .bar{justify-content:flex-end;margin:16px 0 0}
+footer{padding:20px 0 30px;border-top:1px solid var(--line)}
+</style>
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div>
+ <h2 id="dlgT">Ungespeicherte Änderungen</h2>
+ <p style="margin:0">Möchtest du die Änderungen speichern, bevor die App geschlossen wird?</p>
+ <div class="bar"><button id="dlgC" type="button">Abbrechen</button><button id="dlgN" type="button">Nicht speichern</button><button id="dlgS" type="button" class="pri">Speichern</button></div>
+</div></div>
+<footer><div class="wrap note" id="ver">Jahresbilanz</div></footer>
+
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -186,17 +233,43 @@ const DEMO=(()=>{const y=new Date().getFullYear(),a=[];
  a.push({id:'dw',d:p(4)+'-12',t:'out',x:'Werkzeug: Pressmaschine',n:2900,r:'22',a:100});
  return a})();
 
-let entries=[], demo=false, db=null, S={firm:'Meine Firma',year:new Date().getFullYear(),per:'q',prev:0,acc:0}, editId=null, lastDel=null;
+let entries=[], demo=false, db=null, S={firm:'Meine Firma',year:new Date().getFullYear(),per:'q',prev:0,acc:0,auto:'5',co:{}}, editId=null, lastDel=null;
 
-// ---- Speicherung
-const LK='jahresbilanz-v1';
-const loadLocal=()=>{try{return JSON.parse(localStorage.getItem(LK)||'null')}catch(e){return null}};
-const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify({entries:demo?[]:entries,S}))}catch(e){}};
+// ---- Firmendaten (Felder)
+const CO=[['','Anschrift'],['owner','Inhaber / Rechtsvertreter'],['street','Straße und Hausnummer'],['zip','PLZ'],['city','Ort'],['prov','Provinz (z. B. BZ)'],
+ ['','Steuerdaten'],['vat','MwSt-Nr. (Partita IVA)'],['tax','Steuernummer (Codice fiscale)'],['rea','REA-Nr. / Handelskammer'],['regime','Steuerregime (z. B. ordinario, forfettario)'],
+ ['','Kontakt'],['phone','Telefon'],['mail','E-Mail'],['pec','PEC'],['sdi','Empfängerkodex SDI'],['iban','IBAN'],
+ ['','Steuerberater'],['adv','Name / Kanzlei'],['advMail','E-Mail Steuerberater']];
+
+// ---- Speicherung: manuell (Speichern / Strg+S) oder zeitgesteuert
+const T=window.__TAURI__, LK='jahresbilanz-v1', FILE='daten.json';
+let dirty=false, lastSave=null, autoT=null, saving=false;
 const status=t=>$('#st').textContent=t;
-let sT;
-const saveS=()=>{saveLocal();if(db){clearTimeout(sT);sT=setTimeout(()=>db.doc('settings/main').set({...S}).catch(()=>status('Speichern fehlgeschlagen')),600)}};
-const putE=async e=>{saveLocal();if(db){try{await db.doc('entries/'+e.id).set(e);status('gespeichert')}catch(err){status('Speichern fehlgeschlagen')}}};
-const delE=async id=>{saveLocal();if(db){try{await db.doc('entries/'+id).delete()}catch(err){status('Löschen fehlgeschlagen')}}};
+const hhmm=d=>d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+const snapshot=()=>JSON.stringify({app:'Jahresbilanz',format:2,saved:new Date().toISOString(),S,entries:demo?[]:entries},null,1);
+const showState=()=>{$('#save').classList.toggle('dirty',dirty);$('#save').textContent=dirty?'Speichern •':'Speichern';
+ status(dirty?'Ungespeicherte Änderungen':lastSave?'Gespeichert um '+hhmm(lastSave):'Noch nicht gespeichert')};
+async function writeStore(txt){
+ if(T&&T.fs){const o={baseDir:T.fs.BaseDirectory.AppData};
+  await T.fs.mkdir('sicherungen',{...o,recursive:true});
+  await T.fs.writeTextFile(FILE+'.tmp',txt,o);await T.fs.rename(FILE+'.tmp',FILE,{oldPathBaseDir:o.baseDir,newPathBaseDir:o.baseDir});
+  // tägliche Sicherung, die letzten 30 Tage bleiben erhalten
+  await T.fs.writeTextFile('sicherungen/daten-'+today()+'.json',txt,o);
+  try{const L=(await T.fs.readDir('sicherungen',o)).map(x=>x.name).filter(n=>/^daten-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort();
+   for(const n of L.slice(0,Math.max(0,L.length-30)))await T.fs.remove('sicherungen/'+n,o)}catch(e){}
+ }else localStorage.setItem(LK,txt)}
+async function readStore(){
+ if(T&&T.fs){const o={baseDir:T.fs.BaseDirectory.AppData};
+  try{if(await T.fs.exists(FILE,o))return JSON.parse(await T.fs.readTextFile(FILE,o))}catch(e){status('Datei konnte nicht gelesen werden')}}
+ try{return JSON.parse(localStorage.getItem(LK)||'null')}catch(e){return null}}
+async function saveNow(){
+ if(saving)return;saving=true;$('#save').disabled=true;status('Speichert …');
+ try{await writeStore(snapshot());dirty=false;lastSave=new Date();showState();return true}
+ catch(e){status('Speichern fehlgeschlagen: '+e);return false}
+ finally{saving=false;$('#save').disabled=false}}
+function schedule(){clearTimeout(autoT);const a=S.auto??'5';if(a==='off'||!dirty)return;autoT=setTimeout(saveNow,a==='0'?800:a*60000)}
+function markDirty(){dirty=true;showState();schedule()}
+const saveS=markDirty, putE=async()=>markDirty(), delE=async()=>markDirty();
 const leaveDemo=()=>{if(demo){demo=false;entries=[]}};
 
 // ---- Berechnung
@@ -273,10 +346,26 @@ const ro=new ResizeObserver(()=>draw());ro.observe(svg);
 // ---- Einstellungen
 function years(){const s=new Set(entries.map(e=>+e.d.slice(0,4)).filter(Boolean));s.add(new Date().getFullYear());s.add(+S.year);
  $('#year').innerHTML=[...s].sort((a,b)=>b-a).map(y=>`<option ${y==S.year?'selected':''}>${y}</option>`).join('')}
-function applyS(){if(document.activeElement!==$('#firm'))$('#firm').value=S.firm;$('#pm').setAttribute('aria-pressed',S.per==='m');$('#pq').setAttribute('aria-pressed',S.per==='q');
+function applyS(){if(document.activeElement!==$('#firm'))$('#firm').value=S.firm;$('#auto').value=S.auto??'5';for(const i of document.querySelectorAll('[data-co]'))if(document.activeElement!==i)i.value=(S.co||{})[i.dataset.co]||'';coLine();svInfo();$('#pm').setAttribute('aria-pressed',S.per==='m');$('#pq').setAttribute('aria-pressed',S.per==='q');
  if(document.activeElement!==$('#prev'))$('#prev').value=S.prev?S.prev.toLocaleString('de-DE',{minimumFractionDigits:2}):'';
  if(document.activeElement!==$('#acc'))$('#acc').value=S.acc?S.acc.toLocaleString('de-DE',{minimumFractionDigits:2}):'';years()}
-$('#firm').addEventListener('input',e=>{S.firm=e.target.value;saveS()});
+$('#firm').addEventListener('input',e=>{S.firm=e.target.value;coLine();saveS()});
+const coLine=()=>{const c=S.co||{};$('#coLine').textContent=[c.vat&&'MwSt-Nr. '+c.vat,[c.zip,c.city].filter(Boolean).join(' ')+(c.prov?' ('+c.prov+')':'')].filter(Boolean).join(' · ')};
+$('#coGrid').innerHTML=CO.map(([k,l])=>k?`<div><label for="co_${k}">${l}</label><input id="co_${k}" data-co="${k}" ${k==='mail'||k==='pec'||k==='advMail'?'type="email"':''}${k==='zip'?' inputmode="numeric"':''}></div>`:`<h3>${l}</h3>`).join('');
+$('#coGrid').addEventListener('input',e=>{const k=e.target.dataset.co;if(!k)return;S.co={...(S.co||{}),[k]:e.target.value};coLine();saveS()});
+$('#auto').addEventListener('change',e=>{S.auto=e.target.value;dirty=true;showState();schedule();svInfo()});
+$('#save').addEventListener('click',saveNow);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveNow()}});
+async function svInfo(){let t=(S.auto??'5')==='off'?'Automatisches Speichern ist aus – vergiss nicht, mit „Speichern“ oder Strg+S zu sichern.':'Änderungen werden '+({'0':'sofort','1':'jede Minute','5':'alle 5 Minuten','10':'alle 10 Minuten','30':'alle 30 Minuten'}[S.auto??'5'])+' automatisch gespeichert, zusätzlich jederzeit mit Strg+S.';
+ if(T&&T.path){try{const d=await T.path.appDataDir();t+=' Speicherort: '+d+' – im Unterordner „sicherungen“ liegt pro Tag eine Kopie (letzte 30 Tage).'}catch(e){}}
+ else t+=' In der Browser-Version wird nur in diesem Browser gespeichert – für die Desktop-App bitte die Sicherung nutzen.';
+ $('#svInfo').textContent=t}
+$('#bkExp').addEventListener('click',async()=>{const txt=snapshot(),name='Jahresbilanz-Sicherung-'+today()+'.json';
+ try{if(T&&T.dialog&&T.fs){const p=await T.dialog.save({defaultPath:name,filters:[{name:'Jahresbilanz-Sicherung',extensions:['json']}]});if(!p)return;await T.fs.writeTextFile(p,txt);status('Sicherung gespeichert: '+p)}
+  else{await navigator.clipboard.writeText(txt);status('Sicherung in die Zwischenablage kopiert')}}catch(e){status('Sicherung fehlgeschlagen: '+e)}});
+$('#bkImp').addEventListener('change',async ev=>{const fl=ev.target.files[0];ev.target.value='';if(!fl)return;
+ try{const d=JSON.parse(await fl.text());if(!Array.isArray(d.entries))throw 'keine Jahresbilanz-Sicherung';
+  demo=false;entries=d.entries;S={...S,...(d.S||{})};applyS();render();markDirty();await saveNow();status('Sicherung geladen ('+entries.length+' Buchungen)')}catch(e){status('Laden fehlgeschlagen: '+e)}});
 $('#year').addEventListener('change',e=>{S.year=+e.target.value;saveS();render()});
 $('#pm').addEventListener('click',()=>{S.per='m';applyS();saveS();render()});
 $('#pq').addEventListener('click',()=>{S.per='q';applyS();saveS();render()});
@@ -323,7 +412,6 @@ $('#exp').addEventListener('click',async()=>{const R=calc();const t='Datum;Art;B
  $('#csv').value=t;try{await navigator.clipboard.writeText(t);$('#impMsg').textContent='In die Zwischenablage kopiert.'}catch(e){$('#impMsg').textContent='Text steht oben im Feld – markieren und kopieren.'}});
 
 // ---- Desktop-App (Tauri): Auto-Update
-const T=window.__TAURI__;
 if(T&&T.updater){
  (async()=>{try{
   const up=await T.updater.check();
@@ -343,22 +431,25 @@ if(T&&T.updater){
  }catch(e){/* offline oder kein Release – still weiterarbeiten */}})();
 }
 
+// ---- Schließen mit ungespeicherten Änderungen
+const dlg=$('#dlg');let closing=null;
+const ask=()=>new Promise(r=>{closing=r;dlg.style.display='flex';$('#dlgS').focus()});
+['#dlgS','#dlgN','#dlgC'].forEach((s,i)=>$(s).addEventListener('click',()=>{dlg.style.display='none';closing&&closing(['save','discard','cancel'][i]);closing=null}));
+if(T&&T.window){const w=T.window.getCurrentWindow();
+ w.onCloseRequested(async ev=>{if(!dirty)return;ev.preventDefault();const a=await ask();
+  if(a==='cancel')return;if(a==='save'&&!(await saveNow()))return;dirty=false;await w.destroy()})}
+else addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+if(T&&T.app)T.app.getVersion().then(v=>$('#ver').textContent='Jahresbilanz – Version '+v).catch(()=>{});
+
 // ---- Start
-const L=loadLocal();
-if(L){entries=L.entries||[];S={...S,...(L.S||{})}}
-if(!entries.length){demo=true;entries=DEMO.slice()}
-resetForm();applyS();render();status('lokal');
-let loadT=setTimeout(()=>status(window.__TAURI__?'auf diesem PC gespeichert':'nur in diesem Browser gespeichert'),window.__TAURI__?0:10000);
-if(window.claude&&claude.use){claude.use('db').then(d=>{
- if(!d){clearTimeout(loadT);status('nur in diesem Browser gespeichert');return}
- db=d;
- db.doc('settings/main').onSnapshot(s=>{if(s.exists){S={...S,...s.data()};applyS();render()}},()=>{});
- db.collection('entries').onSnapshot(s=>{clearTimeout(loadT);
-  if(s.metadata&&s.metadata.fromCache&&!s.docs.length)return;
-  const docs=s.docs.map(x=>({...x.data()}));
-  if(docs.length){demo=false;entries=docs}else if(!demo&&entries.length){/* lokale Daten in die Cloud übernehmen */entries.forEach(e=>db.doc('entries/'+e.id).set(e).catch(()=>{}))}
-  status('in der Cloud gespeichert');years();render()},()=>{clearTimeout(loadT);status('Laden fehlgeschlagen – lokal gespeichert')});
-}).catch(()=>status('nur in diesem Browser gespeichert'))}
+(async()=>{
+ const L=await readStore();
+ if(L){entries=L.entries||[];S={...S,...(L.S||{})};lastSave=L.saved?new Date(L.saved):null}
+ if(!entries.length){demo=true;entries=DEMO.slice()}
+ resetForm();applyS();render();showState();
+ // Daten aus Version 1.0 (Browser-Speicher) einmalig in die Datei übernehmen
+ if(T&&T.fs&&L&&!L.format&&!demo)saveNow();
+})();
 }
 </script>
 </body>
