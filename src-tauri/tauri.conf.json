@@ -43,7 +43,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE3NDc2MTYwOTQzMTNGNDQKUldSRVB6R1VZR0ZIcDdwNnJpUGMvNVdXL1hnVENwTW4raEVLeU9JOEZYSGJJQ0lUeGsvRkNwekIK",
       "endpoints": [
-        "https://github.com/GITHUB_USER/jahresbilanz/releases/latest/download/latest.json"
+        "https://github.com/stefantappeiner/jahresbilanz/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
