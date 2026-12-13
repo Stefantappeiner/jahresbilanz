@@ -190,6 +190,12 @@ main{padding:0 clamp(16px,3vw,36px) 40px}
 .vtop{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
 .big{font-size:clamp(30px,4vw,42px);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 #vt tfoot td{font-weight:700;border:0}
+.ykp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin-bottom:14px}
+.ykp>div{background:var(--bg);border-radius:10px;padding:12px 14px}.ykp .now{background:var(--soft)}
+.ykp .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0}
+#yt input{min-height:36px;padding:5px 8px;font-size:14px;text-align:right;width:110px;margin-left:auto;display:block}
+#yt tr.cur td:first-child{font-weight:700;color:var(--blue)}
+#yt tfoot td{font-weight:700;border:0}
 .flow{display:grid;gap:6px;margin:14px 0 0;font-size:15px}
 .flow div{display:flex;justify-content:space-between;gap:10px}
 .flow .tot{border-top:1px solid var(--line);padding-top:8px;font-weight:700}
@@ -202,7 +208,7 @@ main{padding:0 clamp(16px,3vw,36px) 40px}
     <div class="flow" id="flow"></div>
    </div>
    <div class="card" style="display:grid;gap:12px">
-    <div><label class="f" for="prev">Guthaben aus dem Vorjahr</label><input id="prev" inputmode="decimal" placeholder="0,00"></div>
+    <div><label class="f" for="prev" id="prevL">Guthaben aus dem Vorjahr</label><input id="prev" inputmode="decimal" placeholder="0,00"></div>
     <div><label class="f" for="acc">Geleistete Anzahlung Dezember (acconto)</label><input id="acc" inputmode="decimal" placeholder="0,00"></div>
     <details class="small mut"><summary style="cursor:pointer;min-height:32px">Wie wird gerechnet?</summary><p>Geschuldet = MwSt auf Ausgangsrechnungen. Abziehbar = MwSt auf Eingangsrechnungen × abziehbarer Anteil. Reverse Charge (Art. 17 c. 6 DPR 633/72): keine MwSt auf der Rechnung. Quartalszahler zahlen 1 % Zinsen auf Q1–Q3; Q4 wird mit der Jahreserklärung abgerechnet, die Anzahlung dort angerechnet. Guthaben über 5.000 € zur Verrechnung brauchen den Visto di conformità. Richtwert – ersetzt nicht den Steuerberater.</p></details>
    </div>
@@ -210,6 +216,17 @@ main{padding:0 clamp(16px,3vw,36px) 40px}
    <div class="card">
    <div class="chd"><h2 style="font-size:17px">Abrechnung nach Zeitraum</h2><div class="pills" role="group" aria-label="Abrechnung"><button id="pm" aria-pressed="false">monatlich</button><button id="pq" aria-pressed="true">vierteljährlich</button></div></div>
    <div class="scroll"><table id="vt" class="stack"><thead><tr><th>Zeitraum</th><th class="num">Geschuldet</th><th class="num">Abziehbar</th><th class="num">Vortrag</th><th class="num">Zinsen 1 %</th><th class="num">Zu zahlen</th><th class="num">Guthaben</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+  </div>
+  <div class="card" id="allY">
+   <div class="chd"><h2 style="font-size:17px">Alle Jahre</h2><span class="small mut">Erstattungen und Verrechnungen hier eintragen</span></div>
+   <div class="ykp">
+    <div><span class="small mut">Vom Staat zurückbekommen</span><div class="v" id="yRef" style="color:var(--pos)"></div><span class="small mut">Erstattungen (rimborso) gesamt</span></div>
+    <div><span class="small mut">Mit F24 verrechnet</span><div class="v" id="yComp"></div><span class="small mut">mit anderen Steuern ausgeglichen</span></div>
+    <div><span class="small mut">Davon insgesamt genutzt</span><div class="v" id="ySum"></div><span class="small mut">erstattet + verrechnet</span></div>
+    <div class="now"><span class="small mut">Guthaben heute</span><div class="v" id="yNow" style="color:var(--pos)"></div><span class="small mut" id="yNowI"></span></div>
+   </div>
+   <div class="scroll"><table id="yt" class="stack"><thead><tr><th>Jahr</th><th class="num">Geschuldet</th><th class="num">Abziehbar</th><th class="num">Gezahlt</th><th class="num">Guthaben Jahresende</th><th class="num">Erstattet</th><th class="num">Verrechnet (F24)</th><th class="num">Vortrag</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+   <p class="small mut" style="margin:8px 0 0">Das Guthaben am Jahresende wird automatisch ins nächste Jahr übernommen – abzüglich dem, was du dir erstatten lassen oder mit F24 verrechnet hast. Trag Erstattungen in dem Jahr ein, aus dem das Guthaben stammt.</p>
   </div>
  </div>
 </section>
@@ -317,6 +334,7 @@ const DEMO=(()=>{const y=new Date().getFullYear(),a=[];
  for(let m=0;m<12;m++)a.push({id:'d'+m+'k',d:p(m)+'-25',t:'out',x:'Firmenauto Diesel & Wartung',n:420,r:'22',a:40});
  [0,3,6,9].forEach(m=>a.push({id:'d'+m+'s',d:p(m)+'-05',t:'out',x:'Steuerberater Quartal',n:650,r:'22',a:100}));
  a.push({id:'dw',d:p(4)+'-12',t:'out',x:'Werkzeug: Pressmaschine',n:2900,r:'22',a:100});
+ a.slice().forEach(e=>a.push({...e,id:e.id+'p',d:(y-1)+e.d.slice(4),n:r2(e.n*(e.t==='in'?0.8:0.9))}));
  return a})();
 
 
@@ -364,17 +382,28 @@ $('#toastU').addEventListener('click',()=>{undoFn&&undoFn();$('#toast').style.di
 
 // ---- Berechnung
 const vatOf=e=>e.r==='rc'?0:r2(e.n*(+e.r)/100);
-function calc(){
- const y=String(S.year), E=entries.filter(e=>e.d.startsWith(y));
+// Werte pro Steuerjahr: prev = Startguthaben (nur erstes Jahr), acc = Anzahlung Dez., ref = erstattet, comp = verrechnet (F24)
+const V=y=>(S.vy||{})[y]||{};
+const setV=(y,k,v)=>{S.vy={...(S.vy||{}),[y]:{...V(y),[k]:v}}};
+function allYears(){const s=entries.map(e=>+e.d.slice(0,4)).filter(Boolean).concat(Object.keys(S.vy||{}).map(Number),[+S.year]);
+ const a=Math.min(...s),b=Math.max(...s);return Array.from({length:b-a+1},(_,i)=>a+i)}
+function chain(){const out=[];let c=null;
+ for(const y of allYears()){const v=V(y),cin=c===null?(v.prev||0):c,R=calcY(y,cin,v.acc||0),end=R.carry;
+  const ref=v.ref||0,comp=v.comp||0,vt=Math.max(0,r2(end-ref-comp));
+  out.push({y,cin,deb:R.deb,cred:R.cred,paid:R.paid,due:R.due,end,ref,comp,vt,n:R.E.length});c=vt}
+ return out}
+function calc(){const y=+S.year,C=chain(),k=C.findIndex(x=>x.y===y);const R=calcY(y,C[k].cin,V(y).acc||0);R.cin=C[k].cin;R.first=k===0;R.row=C[k];return R}
+function calcY(yy,cin,acc){
+ const y=String(yy), E=entries.filter(e=>e.d.startsWith(y));
  const m=Array.from({length:12},()=>({in:0,out:0,deb:0,cred:0}));
  let tin=0,tout=0,deb=0,cred=0,nd=0;
  for(const e of E){const i=+e.d.slice(5,7)-1;if(i<0||i>11)continue;const v=vatOf(e);
   if(e.t==='in'){m[i].in+=e.n;m[i].deb+=v;tin+=e.n;deb+=v}
   else{const c=r2(v*(e.a??100)/100),x=v-c;m[i].out+=e.n+x;m[i].cred+=c;tout+=e.n+x;cred+=c;nd+=x}}
- const P=[],q=S.per==='q',n=q?4:12;let carry=S.prev||0,paid=0;
+ const P=[],q=S.per==='q',n=q?4:12;let carry=cin||0,paid=0;
  for(let p=0;p<n;p++){const ms=q?[p*3,p*3+1,p*3+2]:[p];
   const d=ms.reduce((s,i)=>s+m[i].deb,0),c=ms.reduce((s,i)=>s+m[i].cred,0),last=p===n-1,cIn=carry;
-  let bal=d-c-carry,int=0,pay=0;if(last&&S.acc)bal-=S.acc;
+  let bal=d-c-carry,int=0,pay=0;if(last&&acc)bal-=acc;
   if(bal>0){if(q&&!last)int=r2(bal*0.01);pay=bal+int;carry=0}else carry=-bal;
   paid+=pay;P.push({l:q?'Q'+(p+1)+(last?' · Jahreserklärung':''):MONL[p],d,c,cIn,int,pay,carry})}
  return{E,m,tin,tout,deb,cred,nd,P,carry,paid,due:P.length?P[P.length-1].pay:0}
@@ -407,9 +436,22 @@ function render(){
  $('#vt tfoot').innerHTML=`<tr><td>Jahr ${S.year}</td><td class="num">${f(R.deb)}</td><td class="num">${f(R.cred)}</td><td></td><td></td><td class="num">${f(R.paid)}</td><td class="num" style="color:var(--pos)">${f(R.carry)}</td></tr>`;
  $('#vResL').textContent=cred?'MwSt-Guthaben zum Jahresende':'Restschuld mit der Jahreserklärung';
  $('#vRes').textContent=f(cred?R.carry:R.due);$('#vRes').style.color=cred?'var(--pos)':'var(--neg)';
- $('#flow').innerHTML=[['MwSt geschuldet',R.deb],['− MwSt abziehbar',-R.cred],S.prev?['− Guthaben Vorjahr',-S.prev]:0,S.acc?['− Anzahlung Dezember',-S.acc]:0,R.paid?['− bereits gezahlt (inkl. Zinsen)',-R.paid+R.due]:0].filter(Boolean).map(([l,v])=>`<div><span>${l}</span><span class="num">${f(Math.abs(v))}</span></div>`).join('')+`<div class="tot"><span>${cred?'Guthaben':'Noch zu zahlen'}</span><span class="num">${f(cred?R.carry:R.due)}</span></div>`;
+ $('#flow').innerHTML=[['MwSt geschuldet',R.deb],['− MwSt abziehbar',-R.cred],R.cin?['− Guthaben Vorjahr',-R.cin]:0,V(S.year).acc?['− Anzahlung Dezember',-V(S.year).acc]:0,R.paid?['− bereits gezahlt (inkl. Zinsen)',-R.paid+R.due]:0].filter(Boolean).map(([l,v])=>`<div><span>${l}</span><span class="num">${f(Math.abs(v))}</span></div>`).join('')+`<div class="tot"><span>${cred?'Guthaben':'Noch zu zahlen'}</span><span class="num">${f(cred?R.carry:R.due)}</span></div>`
+  +(R.row.ref||R.row.comp?[R.row.ref?['− vom Staat erstattet',R.row.ref]:0,R.row.comp?['− mit F24 verrechnet',R.row.comp]:0].filter(Boolean).map(([l,v])=>`<div><span>${l}</span><span class="num">${f(v)}</span></div>`).join('')+`<div class="tot"><span>Vortrag ins Folgejahr</span><span class="num">${f(R.row.vt)}</span></div>`:'');
+ renderYears();if(!['prev','acc'].includes(document.activeElement?.id))yearFields();
  renderList(R.E);if(view==='uebersicht')draw();
 }
+function renderYears(){const C=chain(),fm=v=>v?v.toLocaleString('de-DE',{minimumFractionDigits:2}):'';
+ const tr=C.reduce((s,x)=>s+x.ref,0),tc=C.reduce((s,x)=>s+x.comp,0),last=C[C.length-1];
+ $('#yRef').textContent=f(tr);$('#yComp').textContent=f(tc);$('#ySum').textContent=f(tr+tc);
+ $('#yNow').textContent=f(last.vt);$('#yNowI').textContent=last.due?'Restschuld '+last.y+': '+f(last.due):'Vortrag nach '+last.y;
+ if($('#yt').contains(document.activeElement))return;
+ $('#yt tbody').innerHTML=[...C].reverse().map(x=>`<tr class="${x.y==S.year?'cur':''}"><td>${x.y}${x.n?'':' <span class="small mut">(keine Buchungen)</span>'}</td><td class="num">${f(x.deb)}</td><td class="num">${f(x.cred)}</td><td class="num">${x.paid?f(x.paid):'–'}</td><td class="num" style="color:${x.end?'var(--pos)':'inherit'}">${x.end?f(x.end):(x.due?'<span style="color:var(--neg)">Schuld '+f(x.due)+'</span>':'–')}</td><td class="num"><input data-y="${x.y}" data-k="ref" inputmode="decimal" placeholder="0,00" value="${fm(x.ref)}" aria-label="Erstattet ${x.y}"></td><td class="num"><input data-y="${x.y}" data-k="comp" inputmode="decimal" placeholder="0,00" value="${fm(x.comp)}" aria-label="Verrechnet ${x.y}"></td><td class="num" style="font-weight:600;color:var(--pos)">${f(x.vt)}</td></tr>`).join('');
+ $('#yt tfoot').innerHTML=`<tr><td>Gesamt</td><td class="num">${f(C.reduce((s,x)=>s+x.deb,0))}</td><td class="num">${f(C.reduce((s,x)=>s+x.cred,0))}</td><td class="num">${f(C.reduce((s,x)=>s+x.paid,0))}</td><td></td><td class="num">${f(tr)}</td><td class="num">${f(tc)}</td><td class="num" style="color:var(--pos)">${f(last.vt)}</td></tr>`}
+$('#yt').addEventListener('input',e=>{const i=e.target.closest('input[data-y]');if(!i)return;const end=chain().find(x=>x.y==i.dataset.y).end;
+ setV(+i.dataset.y,i.dataset.k,num(i.value));markDirty();render();const C=chain();$('#yt tfoot').innerHTML='';renderYearsSoft(C)});
+$('#yt').addEventListener('focusout',()=>setTimeout(()=>{if(!$('#yt').contains(document.activeElement))renderYears()},0));
+function renderYearsSoft(C){for(const x of C){const r=[...$$('#yt tbody tr')].find(t=>t.querySelector(`input[data-y="${x.y}"]`));if(r)r.cells[7].textContent=f(x.vt)}}
 let flt='';
 function renderList(E){
  const q=$('#q').value.toLowerCase(),mo=$('#qm').value;
@@ -488,16 +530,20 @@ $('#recent').addEventListener('click',ev=>{const li=ev.target.closest('li[data-i
 // ---- Jahr, MwSt-Einstellungen, Firma, Speichern
 function years(){const s=new Set(entries.map(e=>+e.d.slice(0,4)).filter(Boolean));s.add(new Date().getFullYear());s.add(+S.year);
  $('#year').innerHTML=[...s].sort((a,b)=>b-a).map(y=>`<option ${y==S.year?'selected':''}>${y}</option>`).join('')}
-$('#year').addEventListener('change',e=>{S.year=+e.target.value;render()});
+$('#year').addEventListener('change',e=>{S.year=+e.target.value;yearFields();render()});
+function yearFields(){const fmt=v=>v?v.toLocaleString('de-DE',{minimumFractionDigits:2}):'';const R=calc(),first=R.first;
+ $('#prev').readOnly=!first;$('#prev').value=first?fmt(V(S.year).prev):fmt(R.cin)||'0,00';
+ $('#prevL').textContent=first?'Startguthaben (Guthaben vor '+S.year+', einmalig)':'Guthaben aus '+(S.year-1)+' (automatisch übernommen)';
+ $('#acc').value=fmt(V(S.year).acc)}
 const setPer=p=>{S.per=p;$('#pm').setAttribute('aria-pressed',p==='m');$('#pq').setAttribute('aria-pressed',p==='q');markDirty();render()};
 $('#pm').addEventListener('click',()=>setPer('m'));$('#pq').addEventListener('click',()=>setPer('q'));
-$('#prev').addEventListener('input',e=>{S.prev=num(e.target.value);markDirty();render()});
-$('#acc').addEventListener('input',e=>{S.acc=num(e.target.value);markDirty();render()});
+$('#prev').addEventListener('input',e=>{setV(S.year,'prev',num(e.target.value));markDirty();render()});
+$('#acc').addEventListener('input',e=>{setV(S.year,'acc',num(e.target.value));markDirty();render()});
 $('#coGrid').innerHTML=CO.map(([h,fs])=>`<div class="card"><h3>${h}</h3>${fs.map(([k,l,w])=>`<div${w?' class="w"':''}><label class="f" for="co_${k}">${l}</label><input id="co_${k}" data-co="${k}"${/mail|pec/i.test(k)?' type="email"':''}${k==='zip'?' inputmode="numeric"':''}></div>`).join('')}</div>`).join('');
 $('#coGrid').addEventListener('input',e=>{const k=e.target.dataset.co;if(!k)return;if(k==='firm')S.firm=e.target.value;else S.co={...(S.co||{}),[k]:e.target.value};$('#brandN').textContent=S.firm||'Meine Firma';markDirty()});
 function applyS(){
  const fmt=v=>v?v.toLocaleString('de-DE',{minimumFractionDigits:2}):'';
- $('#prev').value=fmt(S.prev);$('#acc').value=fmt(S.acc);$('#auto').value=S.auto??'5';
+ yearFields();$('#auto').value=S.auto??'5';
  $('#pm').setAttribute('aria-pressed',S.per==='m');$('#pq').setAttribute('aria-pressed',S.per==='q');
  for(const i of $$('[data-co]'))i.value=i.dataset.co==='firm'?S.firm:(S.co||{})[i.dataset.co]||'';
  years();svInfo()}
@@ -512,7 +558,7 @@ $('#bkExp').addEventListener('click',async()=>{const txt=snapshot(),name='Jahres
   else{await navigator.clipboard.writeText(txt);toast('Sicherung in die Zwischenablage kopiert')}}catch(e){toast('Sicherung fehlgeschlagen: '+e)}});
 $('#bkImp').addEventListener('change',async ev=>{const fl=ev.target.files[0];ev.target.value='';if(!fl)return;
  try{const d=JSON.parse(await fl.text());if(!Array.isArray(d.entries))throw 'keine Jahresbilanz-Sicherung';
-  demo=false;entries=d.entries;S={...S,...(d.S||{})};applyS();render();markDirty();await saveNow();toast('Sicherung geladen: '+entries.length+' Buchungen')}catch(e){toast('Laden fehlgeschlagen: '+e)}});
+  demo=false;entries=d.entries;S={...S,...(d.S||{})};if((S.prev||S.acc)&&!S.vy)S.vy={[S.year]:{prev:S.prev||0,acc:S.acc||0}};delete S.prev;delete S.acc;applyS();render();markDirty();await saveNow();toast('Sicherung geladen: '+entries.length+' Buchungen')}catch(e){toast('Laden fehlgeschlagen: '+e)}});
 
 // ---- CSV
 function parseCSV(txt){const out=[],bad=[];
@@ -558,6 +604,7 @@ function guessMap(rows){
  const p=find(/empf|auftraggeber|beg[uü]nstig|ordinante|beneficiar|name|controparte/);
  return{head,data,map:{d,t,p:p===t?-1:p,a:(soll>=0&&haben>=0&&!/betrag|importo/.test(H[a]||''))?-1:a,soll,haben}}}
 function rule(txt,amt){const s=txt.toLowerCase();
+ if(/rimborso iva|iva a rimborso|mwst.?erstattung|erstattung mwst|rimborso.*agenzia|agenzia.*rimborso/.test(s)&&amt>0)return{on:false,r:'0',h:'MwSt-Erstattung – bitte unter MwSt › Alle Jahre eintragen'};
  if(/\bf24\b|delega|imposte|tribut|steuerzahl|agenzia entrate|iva\b/.test(s))return{on:false,r:'0',h:'Steuerzahlung – meist keine Betriebsausgabe'};
  if(/giroconto|umbuchung|übertrag|trasferimento tra|eigen/.test(s))return{on:false,r:'0',h:'Umbuchung'};
  if(/stipend|gehalt|lohn|salari|inps|inail|cassa edile/.test(s))return{on:true,r:'0',h:'Lohn/Abgaben – ohne MwSt'};
@@ -673,6 +720,7 @@ if(T&&T.app)T.app.getVersion().then(v=>$('#ver').textContent='Version '+v).catch
 (async()=>{
  const L=await readStore();
  if(L){entries=L.entries||[];S={...S,...(L.S||{})};lastSave=L.saved?new Date(L.saved):null}
+ if((S.prev||S.acc)&&!S.vy){S.vy={[S.year]:{prev:S.prev||0,acc:S.acc||0}}}delete S.prev;delete S.acc;
  if(!entries.length){demo=true;entries=DEMO.slice()}
  applyS();route();render();showState();
  if(T&&T.fs&&L&&!L.format&&!demo)saveNow();
