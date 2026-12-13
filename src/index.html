@@ -348,6 +348,7 @@ const CO=[['Firma',[['firm','Firmenname','w'],['owner','Inhaber / Rechtsvertrete
 
 // ---- Speicherung
 const T=window.__TAURI__, LK='jahresbilanz-v1', FILE='daten.json';
+async function desk(n){try{const d=await T.path.desktopDir();return n?await T.path.join(d,n):d}catch(e){return n||undefined}}
 let dirty=false, lastSave=null, autoT=null, saving=false;
 const status=t=>$('#st').textContent=t;
 const hhmm=d=>d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
@@ -554,7 +555,7 @@ async function svInfo(){const a=S.auto??'5';let t=a==='off'?'Automatisches Speic
  else t+=' Browser-Version: Daten bleiben nur in diesem Browser.';
  $('#svInfo').textContent=t}
 $('#bkExp').addEventListener('click',async()=>{const txt=snapshot(),name='Jahresbilanz-Sicherung-'+today()+'.json';
- try{if(T&&T.dialog&&T.fs){const p=await T.dialog.save({defaultPath:name,filters:[{name:'Jahresbilanz-Sicherung',extensions:['json']}]});if(!p)return;await T.fs.writeTextFile(p,txt);toast('Sicherung gespeichert')}
+ try{if(T&&T.dialog&&T.fs){const p=await T.dialog.save({defaultPath:await desk(name),filters:[{name:'Jahresbilanz-Sicherung',extensions:['json']}]});if(!p)return;await T.fs.writeTextFile(p,txt);toast('Sicherung gespeichert')}
   else{await navigator.clipboard.writeText(txt);toast('Sicherung in die Zwischenablage kopiert')}}catch(e){toast('Sicherung fehlgeschlagen: '+e)}});
 $('#bkImp').addEventListener('change',async ev=>{const fl=ev.target.files[0];ev.target.value='';if(!fl)return;
  try{const d=JSON.parse(await fl.text());if(!Array.isArray(d.entries))throw 'keine Jahresbilanz-Sicherung';
