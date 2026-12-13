@@ -23,7 +23,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
@@ -35,9 +37,13 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["German"]
+        "languages": [
+          "German"
+        ]
       }
-    }
+    },
+    "shortDescription": "Einnahmen, Ausgaben und MwSt-Abrechnung",
+    "publisher": "Stefan Tappeiner"
   },
   "plugins": {
     "updater": {
