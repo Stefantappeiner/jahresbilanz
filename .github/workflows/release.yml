@@ -1,9 +1,12 @@
 name: Windows-Release bauen
 
-# Startet, wenn ein Versions-Tag wie v1.0.1 hochgeladen wird,
-# oder manuell über "Actions" → "Run workflow".
+# Startet, wenn die Version in src-tauri/tauri.conf.json geändert und auf main hochgeladen wird,
+# wenn ein Versions-Tag wie v1.0.1 hochgeladen wird, oder manuell über "Actions" → "Run workflow".
+# Den Tag und das Release legt der Build selbst an (v + Version aus tauri.conf.json).
 on:
   push:
+    branches: [main]
+    paths: ['src-tauri/tauri.conf.json']
     tags: ['v*']
   workflow_dispatch:
 

@@ -4,7 +4,7 @@ Windows-App: Einnahmen und Ausgaben eines Steuerjahres erfassen, Monatsgrafik, M
 
 ## Neue Version veröffentlichen
 1. Version in `src-tauri/tauri.conf.json` erhöhen (z. B. 1.0.1).
-2. Committen, Tag setzen und pushen: `git tag v1.0.1 && git push --tags`
+2. Änderung auf `main` hochladen – der Build startet automatisch und legt Tag und Release selbst an.
 3. GitHub Actions baut den Installer und das Release. Installierte Apps bieten das Update beim nächsten Start an.
 
 ## Einmalig einrichten (GitHub → Settings → Secrets and variables → Actions)
