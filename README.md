@@ -9,4 +9,4 @@ Windows-App: Einnahmen und Ausgaben eines Steuerjahres erfassen, Monatsgrafik, M
 
 ## Einmalig einrichten (GitHub → Settings → Secrets and variables → Actions)
 - `TAURI_SIGNING_PRIVATE_KEY` = Inhalt der Datei `jahresbilanz.key` (NICHT ins Repository hochladen)
-- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = leer lassen bzw. leeres Secret
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` wird nicht gebraucht (Schlüssel hat kein Passwort) – nicht anlegen
