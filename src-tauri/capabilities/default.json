@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte f\u00fcr das Hauptfenster",
+  "description": "Rechte für das Hauptfenster",
   "windows": [
     "main"
   ],
@@ -15,6 +15,17 @@
     "fs:default",
     "fs:read-all",
     "fs:write-all",
-    "fs:scope-appdata-recursive"
+    "fs:scope-appdata-recursive",
+    {
+      "identifier": "fs:scope",
+      "allow": [
+        {
+          "path": "$HOME/**"
+        },
+        {
+          "path": "**"
+        }
+      ]
+    }
   ]
 }

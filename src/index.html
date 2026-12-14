@@ -133,7 +133,8 @@ main{padding:0 clamp(16px,3vw,36px) 40px}
   <input id="q" type="search" placeholder="Suchen …" aria-label="Buchungen durchsuchen">
   <div class="pills" role="group" aria-label="Filter"><button data-f="" aria-pressed="true">Alle</button><button data-f="in" aria-pressed="false">Einnahmen</button><button data-f="out" aria-pressed="false">Ausgaben</button></div>
   <select id="qm" aria-label="Monat" style="width:auto"><option value="">Ganzes Jahr</option></select>
-  <button type="button" data-go="kontoauszug" style="margin-left:auto">Kontoauszug einlesen …</button>
+  <button type="button" id="kBtn" style="margin-left:auto">🔗 Aus Datenkern …</button>
+  <button type="button" data-go="kontoauszug">Kontoauszug einlesen …</button>
  </div>
  <div class="card" style="padding:6px 8px">
   <div class="scroll"><table id="list" class="stack"><thead><tr><th>Datum</th><th>Beschreibung</th><th class="num">Netto</th><th class="num">MwSt</th><th class="num">Brutto</th></tr></thead><tbody></tbody></table></div>
@@ -617,6 +618,9 @@ function buildItems(list){
  B.items=list.filter(x=>x.d&&x.amt).map((x,i)=>{const R=rule(x.x,x.amt),bk=x.d+'|'+x.amt.toFixed(2)+'|'+x.x.slice(0,40);
   let h=R.h,on=R.on;
   if(keys.has(bk)){on=false;h='bereits importiert'}
+  else if(x.amt>0){const zs={};base.filter(e=>e.src==='kern'&&e.t==='in').forEach(e=>{(zs[e.kz]=zs[e.kz]||{b:e.kb||0,d:e.d,x:e.x})});
+   const m=Object.values(zs).find(z=>Math.abs(z.b-x.amt)<0.01&&Math.abs(new Date(z.d)-new Date(x.d))<=10*864e5);if(m){on=false;h='bereits über Datenkern gebucht: „'+m.x+'“'}}
+  if(h&&!on){/* schon erkannt */}
   else{const dup=base.find(e=>e.src!=='bank'&&Math.abs(r2(e.n+vatOf(e))-Math.abs(x.amt))<0.01&&(e.t==='in')===(x.amt>0)&&Math.abs(new Date(e.d)-new Date(x.d))<=10*864e5);
    if(dup){on=false;h='mögliches Duplikat: „'+dup.x+'“'}}
   if(x.unsure&&!h)h='Vorzeichen prüfen';
@@ -717,6 +721,56 @@ if(T&&T.window){const w=T.window.getCurrentWindow();
 else addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 if(T&&T.app)T.app.getVersion().then(v=>$('#ver').textContent='Version '+v).catch(()=>{});
 
+// ---- Datenkern „HTT-Daten“: Zahlungseingänge und Wareneingänge aus dem Angebots-Assistenten
+const KJ=(...a)=>a.filter(x=>x!=null&&x!=='').map((x,i,arr)=>{x=String(x);if(i)x=x.replace(/^[\\/]+/,'');if(i<arr.length-1)x=x.replace(/[\\/]+$/,'');return x}).join('\\');
+const KS=()=>S.kern||(S.kern={an:false,pfad:'',ausgAb:2027});
+const kOnJ=()=>!!(T&&T.fs&&KS().an&&KS().pfad);
+async function kExJ(p){try{return await T.fs.exists(p)}catch(e){return false}}
+let KF_=null,KN=0;
+async function kStatusJ(an){try{const dir=KJ(KS().pfad,'_status');if(!(await kExJ(dir)))await T.fs.mkdir(dir,{recursive:true});let v='';try{v=await T.app.getVersion()}catch(e){}
+ await T.fs.writeTextFile(KJ(dir,'jahresbilanz.json'),JSON.stringify({app:'jahresbilanz',name:'Jahresbilanz',version:v,an,last:new Date().toISOString(),fehler:''},null,1))}catch(e){}}
+async function kLoadJ(){KF_=null;if(!kOnJ())return null;const p=KJ(KS().pfad,'finanzen.json');if(!(await kExJ(p)))return [];KF_=(JSON.parse(await T.fs.readTextFile(p)).eintraege||[]);return KF_}
+// Vorschlag: neue, geänderte und entfallene Buchungen
+function kPlan(L){const K=KS(),ab=+K.ausgAb||2027,ist={};(demo?[]:entries).filter(e=>e.src==='kern').forEach(e=>ist[e.kk]=e);
+ const ok=L.filter(x=>x.t==='in'||(+String(x.d).slice(0,4)>=ab));const keys=new Set(ok.map(x=>x.k));
+ const neu=[],aend=[];ok.forEach(x=>{const e=ist[x.k];if(!e)neu.push(x);else if(e.d!==x.d||Math.abs(e.n-x.n)>0.004||String(e.r)!==String(x.r))aend.push({x,e})});
+ const weg=Object.values(ist).filter(e=>!keys.has(e.kk));const ohneAusg=L.filter(x=>x.t==='out'&&+String(x.d).slice(0,4)<ab).length;
+ return{neu,aend,weg,ohneAusg,ab}}
+async function kCheckJ(){try{const L=await kLoadJ();if(!L)return;const P=kPlan(L);KN=P.neu.length+P.aend.length+P.weg.length;kBadge();await kStatusJ(true)}catch(e){}}
+function kBadge(){const b=$('#kBtn');if(b)b.innerHTML='🔗 Aus Datenkern …'+(KN?` <b style="background:var(--blue);color:#fff;border-radius:9px;padding:0 6px;font-size:12px">${KN}</b>`:'')}
+let KP=null;
+async function kOpen(){if(!kOnJ()){location.hash='einstellungen';toast('Bitte zuerst den Datenkern-Ordner verbinden');return}
+ let L;try{L=await kLoadJ()}catch(e){toast('Datenkern nicht lesbar: '+e);return}if(!L){toast('Datenkern nicht erreichbar');return}
+ KP=kPlan(L);const P=KP,row=(x,art,on=true)=>`<tr><td><input type="checkbox" data-kk="${esc(art+'|'+x.k)}" ${on?'checked':''}></td><td>${esc(dmy(x.d))}</td><td><span class="dot" style="display:inline-block;margin-right:6px;background:var(--${x.t==='in'?'in':'out'})"></span>${esc(x.x)}${x.projekt?` <span class="small mut">${esc(x.projekt)}</span>`:''}</td><td class="num">${f(x.n)}</td><td>${x.r==='rc'?'RC':x.r+' %'}</td><td class="small">${art==='neu'?'neu':art==='aend'?'geändert':'entfällt'}</td></tr>`;
+ const ov=document.createElement('div');ov.id='kOv';ov.style.cssText='position:fixed;inset:0;background:#0007;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px';
+ ov.innerHTML=`<div class="card" style="max-width:900px;width:100%;max-height:90vh;display:flex;flex-direction:column;gap:10px">
+  <h3 style="margin:0">🔗 Buchungen aus dem Datenkern</h3>
+  <p class="small mut" style="margin:0">Einnahmen = Zahlungseingänge aus dem Angebots-Assistenten (Datum der Zahlung, anteilig je MwSt-Satz). Ausgaben = Wareneingänge ab Steuerjahr ${P.ab}${P.ohneAusg?` (${P.ohneAusg} Wareneingänge vor ${P.ab} werden nicht übernommen)`:''}. Nichts wird ohne „Übernehmen“ gebucht.</p>
+  <div class="scroll" style="overflow:auto"><table class="stack" id="kT"><thead><tr><th></th><th>Datum</th><th>Beschreibung</th><th class="num">Netto</th><th>MwSt</th><th></th></tr></thead><tbody>
+  ${P.neu.map(x=>row(x,'neu')).join('')}${P.aend.map(a=>row(a.x,'aend')).join('')}${P.weg.map(e=>row({k:e.kk,d:e.d,t:e.t,x:e.x+' (im Angebots-Assistenten gelöscht)',n:e.n,r:e.r},'weg',false)).join('')}
+  ${P.neu.length+P.aend.length+P.weg.length?'':'<tr><td colspan="6" class="mut">Alles ist schon übernommen.</td></tr>'}</tbody></table></div>
+  <div class="row" style="justify-content:flex-end;gap:10px"><button type="button" id="kX">Schließen</button><button type="button" class="pri" id="kGo" ${P.neu.length+P.aend.length+P.weg.length?'':'disabled'}>Übernehmen</button></div></div>`;
+ document.body.appendChild(ov);$('#kX').onclick=()=>ov.remove();ov.addEventListener('click',e=>{if(e.target===ov)ov.remove()});$('#kGo').onclick=kApplyJ}
+function kApplyJ(){const sel=new Set($$('#kT [data-kk]').filter(c=>c.checked).map(c=>c.dataset.kk));if(!sel.size){$('#kOv').remove();return}leaveDemo();
+ let a=0,u=0,d=0;const P=KP;
+ P.neu.forEach(x=>{if(!sel.has('neu|'+x.k))return;entries.push({id:uid(),d:x.d,t:x.t,x:x.x,n:x.n,r:x.r,a:100,src:'kern',kk:x.k,kz:x.z,kb:x.brutto});a++});
+ P.aend.forEach(({x,e})=>{if(!sel.has('aend|'+x.k))return;Object.assign(e,{d:x.d,x:x.x,n:x.n,r:x.r,kz:x.z,kb:x.brutto});u++});
+ const del=new Set(P.weg.filter(e=>sel.has('weg|'+e.kk)).map(e=>e.id));if(del.size){entries=entries.filter(e=>!del.has(e.id));d=del.size}
+ years();render();markDirty();$('#kOv').remove();KN=0;kBadge();toast(`Datenkern: ${a} neu, ${u} geändert, ${d} entfernt`);location.hash='buchungen'}
+function kCardJ(){const K=KS();return `<div class="card" id="kCard"><h3>🔗 Datenkern „HTT-Daten“</h3>
+ <p class="small mut" style="margin:0">Gleicher Ordner wie im Angebots-Assistenten. Von dort kommen Zahlungseingänge (als Einnahmen) und Wareneingänge (als Ausgaben) – immer erst nach deiner Bestätigung.</p>
+ <div class="row"><input id="kPf" value="${esc(K.pfad||'')}" placeholder="z. B. C:\\Users\\…\\Documents\\HTT-Daten" style="flex:1"><button type="button" id="kPick">Ordner wählen …</button></div>
+ <div><label class="f" for="kAb">Wareneingänge automatisch als Ausgaben ab Steuerjahr</label><input id="kAb" type="number" min="2020" max="2100" value="${esc(K.ausgAb||2027)}" style="width:120px"></div>
+ <div class="row"><button type="button" id="kCon" class="pri">${K.an?'Speichern':'Verbinden'}</button>${K.an?'<button type="button" id="kOff">Trennen</button>':''}<span class="small mut">${K.an?'● verbunden':'nicht verbunden'}${T&&T.fs?'':' · nur in der Windows-App'}</span></div></div>`}
+function kBindJ(){const c=$('#kCard');if(!c)return;
+ $('#kPick').onclick=async()=>{try{const p=await T.dialog.open({directory:true,multiple:false});if(p)$('#kPf').value=String(p)}catch(e){toast('Nur in der Windows-App')}};
+ $('#kCon').onclick=async()=>{const p=$('#kPf').value.trim(),K=KS();K.ausgAb=+$('#kAb').value||2027;
+  if(!(T&&T.fs)){toast('Nur in der Windows-App');return}if(!p||!(await kExJ(KJ(p,'projekte.json')))){toast('Kein Datenkern in diesem Ordner (projekte.json fehlt)');return}
+  K.pfad=p;K.an=true;markDirty();c.outerHTML=kCardJ();kBindJ();await kCheckJ();toast('Datenkern verbunden'+(KN?` – ${KN} Buchungen bereit`:''))};
+ const off=$('#kOff');if(off)off.onclick=async()=>{await kStatusJ(false);KS().an=false;markDirty();c.outerHTML=kCardJ();kBindJ();KN=0;kBadge()}}
+async function kAutoJ(){if(!(T&&T.fs))return;const K=KS();if(!K.pfad){try{const d=KJ(await T.path.documentDir(),'HTT-Daten');if(await kExJ(KJ(d,'projekte.json'))){K.pfad=d;K.an=true;K.ausgAb=K.ausgAb||2027;markDirty()}}catch(e){}}
+ const c=$('#kCard');if(c){c.outerHTML=kCardJ();kBindJ()}if(kOnJ())kCheckJ()}
+
 // ---- Start
 (async()=>{
  const L=await readStore();
@@ -724,6 +778,8 @@ if(T&&T.app)T.app.getVersion().then(v=>$('#ver').textContent='Version '+v).catch
  if((S.prev||S.acc)&&!S.vy){S.vy={[S.year]:{prev:S.prev||0,acc:S.acc||0}}}delete S.prev;delete S.acc;
  if(!entries.length){demo=true;entries=DEMO.slice()}
  applyS();route();render();showState();
+ {const s=document.querySelector('#v-einstellungen .sgrid');if(s){s.insertAdjacentHTML('afterbegin',kCardJ());kBindJ()}}$('#kBtn').addEventListener('click',kOpen);kBadge();setTimeout(kAutoJ,800);
+ window.__jb={get entries(){return entries},vatOf,buildItems,get B(){return B},get demo(){return demo},saveNow,KS,kOnJ,kCheckJ,get KN(){return KN},kOpen};setInterval(()=>{if(kOnJ())kCheckJ()},300000);
  if(T&&T.fs&&L&&!L.format&&!demo)saveNow();
 })();
 }
