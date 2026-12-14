@@ -27,6 +27,7 @@ label.f{display:block;font-size:13px;color:var(--mut);margin-bottom:4px;font-wei
 table{border-collapse:collapse;width:100%}th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}th{font-size:13px;color:var(--mut);font-weight:500}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+input.ro{background:var(--bg,#f3f5f8);opacity:.8;cursor:default}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -792,7 +793,14 @@ function kBindJ(){const c=$('#kCard');if(!c)return;
   K.pfad=p;K.an=true;markDirty();c.outerHTML=kCardJ();kBindJ();await kCheckJ();toast('Datenkern verbunden'+(KN?` – ${KN} Buchungen bereit`:''))};
  const off=$('#kOff');if(off)off.onclick=async()=>{await kStatusJ(false);KS().an=false;markDirty();c.outerHTML=kCardJ();kBindJ();KN=0;kBadge()}}
 async function kAutoJ(){if(!(T&&T.fs))return;const K=KS();const zp=await HTT.kernPfad();K.zentrale=zp||'';if(zp&&(K.pfad!==zp||!K.an)&&await kExJ(KJ(zp,'projekte.json'))){K.pfad=zp;K.an=true;K.ausgAb=K.ausgAb||2027;markDirty()}if(!K.pfad){try{const d=KJ(await T.path.documentDir(),'HTT-Daten');if(await kExJ(KJ(d,'projekte.json'))){K.pfad=d;K.an=true;K.ausgAb=K.ausgAb||2027;markDirty()}}catch(e){}}
- const c=$('#kCard');if(c){c.outerHTML=kCardJ();kBindJ()}if(kOnJ())kCheckJ()}
+ const c=$('#kCard');if(c){c.outerHTML=kCardJ();kBindJ()}if(kOnJ()){kCheckJ();kFirmaJ()}else coRO()}
+// Firmendaten aus dem Datenkern (gepflegt in der App-Zentrale) – hier nur anzeigen
+const CO_MAP=[['firm','firma'],['street','strasse'],['zip','plz'],['city','ort'],['prov','prov'],['vat','piva'],['tax','cf'],['phone','tel'],['mail','email'],['pec','pec'],['sdi','sdiEigen'],['iban','iban'],['regime','regime']];
+async function kFirmaJ(){if(!kOnJ())return;try{const p=KJ(KS().pfad,'firma.json');if(!(await kExJ(p)))return;const d=(JSON.parse(await T.fs.readTextFile(p))||{}).daten;if(!d)return;
+ let ch=false;CO_MAP.forEach(([a,b])=>{if(!(b in d))return;const v=String(d[b]??'');const cur=a==='firm'?S.firm:((S.co||{})[a]||'');if(v!==cur){ch=true;if(a==='firm')S.firm=v;else S.co={...(S.co||{}),[a]:v}}});
+ KS().firmaKern=true;if(ch)markDirty();applyS();coRO();$('#brandN').textContent=S.firm||'Meine Firma'}catch(e){}}
+function coRO(){const on=kOnJ()&&!!KS().firmaKern;const keys=new Set(CO_MAP.map(x=>x[0]));for(const i of $$('[data-co]')){const r=on&&keys.has(i.dataset.co);i.readOnly=r;i.classList.toggle('ro',r)}
+ const h=$('#coHint');if(on&&!h)$('#coGrid').insertAdjacentHTML('beforebegin','<p id="coHint" class="small mut" style="margin:0 0 12px">🔗 Firmenname, Adresse, Steuer-, Kontakt- und Bankdaten gelten für alle Apps und werden in der App-Zentrale (Stammdaten → Firma) gepflegt. Inhaber, REA-Nr. und Steuerberater bleiben hier.</p>');else if(!on&&h)h.remove()}
 
 // ---- Start
 (async()=>{
