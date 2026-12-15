@@ -604,9 +604,16 @@ function guessMap(rows){
  if(a<0&&(soll<0||haben<0)){const s=score(c=>parseAmt(c)!==null&&!parseDate(c));a=s.indexOf(Math.max(...s))}
  let t=find(/verwendung|beschreib|causale|descri|text|zweck|dettagli|description|bezeichnung/);
  if(t<0){const s=[...Array(nC).keys()].map(i=>i===d||i===a?0:data.slice(0,50).reduce((x,r)=>x+String(r[i]??'').length,0));t=s.indexOf(Math.max(...s))}
- const p=find(/empf|auftraggeber|beg[uü]nstig|ordinante|beneficiar|name|controparte/);
+ let p=find(/empf|auftraggeber|beg[uü]nstig|ordinante|beneficiar|name|controparte/);if(p>=0&&data.slice(0,30).filter(r=>parseDate(r[p])).length>=Math.min(5,data.length/2))p=-1;
  return{head,data,map:{d,t,p:p===t?-1:p,a:(soll>=0&&haben>=0&&!/betrag|importo/.test(H[a]||''))?-1:a,soll,haben}}}
 function rule(txt,amt){const s=txt.toLowerCase();
+ if(/steuerr[uü]e?ckbehalt|ritenuta/.test(s))return{on:false,r:'0',h:'Steuerrückbehalt – Steuerguthaben, keine Betriebsausgabe'};
+ if(/stempelsteuer|imposta di bollo/.test(s))return{on:true,r:'0',h:'Stempelsteuer – ohne MwSt'};
+ if(/nexi|kreditkart|carta di credito/.test(s)&&amt<0)return{on:false,r:'0',h:'Kreditkartenabrechnung – Einzelbelege separat erfassen'};
+ if(/anleihe|beteiligung|darlehen|finanziamento soci|r[uü]e?ckzahlung (vom )?kredit|teilr[uü]e?ckzahlung|kredit auto|vor[uü]e?bergehend/.test(s))return{on:false,r:'0',h:'Gesellschafter / Darlehen – keine Betriebsausgabe'};
+ if(/aufwandsentsch|verwaltungs?(aufwand|entsch)|compenso amministrat/.test(s))return{on:true,r:'0',h:'Verwaltervergütung – ohne MwSt'};
+ if(/^spesen|provision|k\/k versicher/.test(s))return{on:true,r:'0',h:'Bankspesen – ohne MwSt'};
+ if(/\bdkv\b|tankkarte/.test(s)&&amt<0)return{on:true,r:'22',a:40,h:'Treibstoff (Tankkarte) – 40 % abziehbar?'};
  if(/rimborso iva|iva a rimborso|mwst.?erstattung|erstattung mwst|rimborso.*agenzia|agenzia.*rimborso/.test(s)&&amt>0)return{on:false,r:'0',h:'MwSt-Erstattung – bitte unter MwSt › Alle Jahre eintragen'};
  if(/\bf24\b|delega|imposte|tribut|steuerzahl|agenzia entrate|iva\b/.test(s))return{on:false,r:'0',h:'Steuerzahlung – meist keine Betriebsausgabe'};
  if(/giroconto|umbuchung|übertrag|trasferimento tra|eigen/.test(s))return{on:false,r:'0',h:'Umbuchung'};
@@ -625,7 +632,7 @@ function buildItems(list){
   else{const dup=base.find(e=>e.src!=='bank'&&Math.abs(r2(e.n+vatOf(e))-Math.abs(x.amt))<0.01&&(e.t==='in')===(x.amt>0)&&Math.abs(new Date(e.d)-new Date(x.d))<=10*864e5);
    if(dup){on=false;h='mögliches Duplikat: „'+dup.x+'“'}}
   if(x.unsure&&!h)h='Vorzeichen prüfen';
-  return{i,on,d:x.d,x:x.x.slice(0,140),amt:x.amt,r:R.r,a:R.a||100,h,bk}});renderB()}
+  return{i,on,d:x.d,x:x.x.slice(0,140),xf:x.x,amt:x.amt,r:R.r,a:R.a||100,h,bk}});renderB();abgleich()}
 function fromTable(){const{data,map:m}=B;
  buildItems(data.map(r=>{let amt=m.a>=0?parseAmt(r[m.a]):((parseAmt(r[m.haben])||0)-Math.abs(parseAmt(r[m.soll])||0));
   const x=normT([m.p>=0?r[m.p]:'',r[m.t]].filter(Boolean).join(' – '));return{d:parseDate(r[m.d]),x:x||'(ohne Text)',amt:amt?r2(amt):0}}))}
@@ -662,6 +669,47 @@ async function pdfItems(buf){await loadPDF();const doc=await pdfjsLib.getDocumen
    else pend=null}}
  if(!anyText)throw 'Das PDF enthält keinen lesbaren Text (eingescannt?). Bitte CSV oder CAMT.053 aus dem Online-Banking verwenden.';
  return out}
+/* ===== Abgleich mit dem Datenkern: Zahlungseingänge ↔ offene Rechnungen, Ausgänge ↔ Lieferantenrechnungen ===== */
+let ABG=null;
+const ANr=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const STOPW=new Set(['GMBH','SRL','KG','OHG','SNC','SAS','SPA','DES','DER','DIE','UND','AND','VIA','STR','ITALIEN','GENOSSENSCHAFT','SOCIETA','COOPERATIVA','SOCIO','UNICO']);
+const sigW=n=>String(n||'').toUpperCase().replace(/[^A-ZÄÖÜ0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>=3&&!STOPW.has(w)&&!/^\d+$/.test(w));
+function nameHit(name,T){const w=sigW(name);if(!w.length)return false;const hit=w.filter(x=>T.includes(x)).length;return hit>=Math.min(2,w.length)}
+function reNrHit(nr,T,TN){const n=ANr(nr);if(n.length>=5&&/[A-Z]/.test(n)&&/\d/.test(n)&&TN.includes(n))return true;
+ const m=String(nr).match(/(\d{2,4})\D+0*(\d+)\s*$/);if(!m)return false;const yy=m[1].slice(-2),seq=m[2];
+ return new RegExp(`(?<![0-9])(?:20)?${yy}\\s*[-/.]\\s*0*${seq}(?![0-9])`).test(T)||(new RegExp(`(?:\\bNR\\.?|\\bN\\.|RECHNUNG|\\bRG\\.?|\\bRE\\.?|FATT\\w*)\\s*(?:NR\\.?\\s*)?0*${seq}(?![0-9/.-])`).test(T)&&new RegExp(`(?:20${yy}|[./]${yy})(?![0-9])`).test(T))||new RegExp(`(?<![0-9])0*${seq}\\s*[-/]\\s*(?:20)?${yy}(?![0-9])`).test(T)}
+function lrNrHit(nr,T,TN){const n=ANr(nr);if(n.length>=4&&TN.includes(n))return true;const d=String(nr).replace(/\D/g,'').replace(/^0+/,'');if(d.length<3)return false;return (T.match(/\d+/g)||[]).some(g=>g.replace(/^0+/,'')===d)}
+function matchEin(it,used){const X=it.xf||it.x,T=X.toUpperCase(),TN=ANr(X),amt=it.amt,L=ABG.re.filter(r=>!used.has(r.id));
+ const hits=L.filter(r=>reNrHit(r.nr,T,TN));
+ // Sammelzahlung „R24-32+33“: weitere Nummern desselben Jahres nach „+“
+ if(hits.length){const m=String(hits[0].nr).match(/(\d{2,4})\D+0*(\d+)\s*$/);if(m){L.forEach(r=>{if(hits.includes(r))return;const q=String(r.nr).match(/(\d{2,4})\D+0*(\d+)\s*$/);if(q&&q[1]===m[1]&&new RegExp(`\\+\\s*0*${q[2]}(?![0-9])`).test(T))hits.push(r)})}}
+ if(hits.length>1){const s=r2(hits.reduce((a,r)=>a+r.offen,0));if(Math.abs(s-amt)<0.01)return{typ:'ein',sicher:true,refs:hits.map(r=>({id:r.id,nr:r.nr,name:r.kundeName,betrag:r.offen}))}}
+ let best=null;for(const r of L){if(r.datum&&r.datum>it.d)continue;{const y=String(r.nr).match(/(\d{2,4})\D+0*\d+\s*$/);if(y&&+('20'+y[1].slice(-2))>+it.d.slice(0,4))continue}const nr=hits.includes(r),voll=Math.abs(r.offen-amt)<0.01||Math.abs(r.brutto-amt)<0.01,teil=amt<r.offen-0.01,nm=nameHit(r.kundeName,T);
+  const sc=(nr?3:0)+(voll?2:0)+(nm?1:0);if(!nr&&!(voll&&nm))continue;
+  if(!best||sc>best.sc)best={sc,r,voll,teil,nr,nm}}
+ if(!best||best.sc<2)return null;const r=best.r,betrag=r2(Math.min(amt,r.offen));
+ return{typ:'ein',sicher:best.sc>=4,teil:!best.voll&&best.teil,refs:[{id:r.id,nr:r.nr,name:r.kundeName,betrag}]}}
+function matchAus(it,used){const X=it.xf||it.x,T=X.toUpperCase(),TN=ANr(X),amt=-it.amt;let best=null;
+ for(const r of ABG.lr){if(used.has(r.id))continue;const nr=lrNrHit(r.nr,T,TN),voll=Math.abs(r.offen-amt)<0.01,nm=nameHit(r.liefName,T);const sc=(nr?3:0)+(voll?2:0)+(nm?1:0);
+  if(!(nr&&(voll||nm))&&!(voll&&nm))continue;if(!best||sc>best.sc)best={sc,r,voll}}
+ if(!best)return null;const r=best.r;return{typ:'aus',sicher:best.sc>=4,teil:!best.voll,refs:[{id:r.id,nr:r.nr,name:r.liefName,betrag:r2(Math.min(amt,r.offen))}]}}
+async function abgleich(){ABG=null;if(!kOnJ())return;
+ try{const p=KJ(KS().pfad,'finanzen.json');if(!(await kExJ(p)))return;const F=JSON.parse(await T.fs.readTextFile(p));ABG={re:F.offeneRechnungen||[],lr:F.lieferantenRechnungen||[],lief:[]};
+  const q=KJ(KS().pfad,'lieferanten.json');if(await kExJ(q))ABG.lief=(JSON.parse(await T.fs.readTextFile(q)).eintraege||[]).filter(l=>!l.geloescht)}catch(e){ABG=null;return}
+ const used=new Set();
+ // zuerst die sicheren Treffer vergeben, dann die möglichen
+ for(const pass of [true,false])B.items.forEach(it=>{if(it.m||it.h==='bereits importiert')return;const m=it.amt>0?matchEin(it,used):matchAus(it,used);if(!m||(pass&&!m.sicher))return;
+  it.m=m;it.meld=m.sicher;m.refs.forEach(r=>used.add(r.id));
+  if(m.typ==='ein'){it.on=false;it.h='Einnahme kommt nach der Meldung über den Datenkern'}
+  else if(+it.d.slice(0,4)>=2027){it.on=false;it.h='Ausgabe ist schon über den Wareneingang erfasst'}});
+ B.items.forEach(it=>{if(it.m||it.amt>=0||!ABG.lief.length)return;const l=ABG.lief.find(l=>nameHit(l.name,(it.xf||it.x).toUpperCase()));if(l&&!it.h)it.h='Lieferant '+l.name+' – keine offene Rechnung im Datenkern'});
+ renderB()}
+function abgText(it){const m=it.m;if(!m)return'';const r=m.refs;return (m.sicher?'✅ ':'⚠ ')+(m.typ==='ein'?'Zahlung auf ':'bezahlt: ')+r.map(x=>`${x.nr} ${x.name}`).join(' + ')+(m.teil?' (Teilzahlung)':'')}
+async function zahlungenMelden(L){if(!L.length)return 0;const pf=KS().pfad,dir=KJ(pf,'_eingang'),p=KJ(dir,'zahlungen.json');let n=0;
+ await HTT.sperre(pf,async()=>{let f={app:'htt-daten',v:1,typ:'zahlungen',eintraege:[]};try{if(await kExJ(p))f=JSON.parse(await T.fs.readTextFile(p))}catch(e){}f.eintraege=f.eintraege||[];const have=new Set(f.eintraege.map(x=>x.id));
+  L.forEach(it=>it.m.refs.forEach(r=>{const id='bank:'+it.bk+'|'+r.id;if(have.has(id))return;f.eintraege.push({id,typ:it.m.typ,ref:r.id,nr:r.nr,betrag:r.betrag,datum:it.d,text:it.x.slice(0,90),von:'jahresbilanz',erstellt:new Date().toISOString()});n++}));
+  if(!(await kExJ(dir)))await T.fs.mkdir(dir,{recursive:true});await T.fs.writeTextFile(p,JSON.stringify(f,null,1))});return n}
+
 async function readBank(name,getText,getBuf){
  B.name=name;let rows=null;
  try{if(/\.pdf$/i.test(name)){const it=await pdfItems(await getBuf());$('#bMapW').hidden=true;$('#bInfo').textContent='PDF · '+it.length+' Bewegungen erkannt';showPrev();buildItems(it);if(!it.length)toast('Im PDF wurden keine Bewegungen erkannt – bitte CSV oder CAMT.053 versuchen');return}
@@ -677,19 +725,21 @@ $('#bMap').addEventListener('change',e=>{const k=e.target.dataset.m;if(!k)return
 function showPrev(){$('#bStart').hidden=true;$('#bPrev').hidden=false;$('#bName').textContent=B.name;$('#s1').className='';$('#s2').className='on'}
 function resetB(){$('#bStart').hidden=false;$('#bPrev').hidden=true;$('#s1').className='on';$('#s2').className='';B.items=[]}
 function renderB(){
- $('#bt tbody').innerHTML=B.items.map(it=>{const nt=it.r==='rc'?it.amt:r2(it.amt/(1+(+it.r)/100));return`<tr data-i="${it.i}" class="${it.on?'':'off'}"><td><input type="checkbox" data-k="on" ${it.on?'checked':''} aria-label="übernehmen"></td><td style="white-space:nowrap">${esc(dmy(it.d))}</td><td style="min-width:220px"><input data-k="x" value="${esc(it.x)}" aria-label="Beschreibung"></td><td class="num" style="font-weight:600;color:var(--${it.amt>0?'in':'out'})">${it.amt>0?'+':'−'}${f(Math.abs(it.amt))} <button type="button" data-flip title="Einnahme ⇄ Ausgabe umdrehen" aria-label="Vorzeichen umdrehen" style="min-height:30px;padding:0 8px;font-size:13px;margin-left:4px">⇄</button></td><td><select data-k="r" aria-label="MwSt">${['22','10','4','0','rc'].map(r=>`<option value="${r}" ${r===it.r?'selected':''}>${r==='rc'?'RC':r==='0'?'0 %':r+' %'}</option>`).join('')}</select></td><td class="num">${f(Math.abs(nt))}</td><td class="small mut">${esc(it.h)}</td></tr>`}).join('')||'<tr><td colspan="7" class="mut">Keine Bewegungen erkannt – bitte Spalten zuordnen.</td></tr>';
+ $('#bt tbody').innerHTML=B.items.map(it=>{const nt=it.r==='rc'?it.amt:r2(it.amt/(1+(+it.r)/100));return`<tr data-i="${it.i}" class="${it.on?'':'off'}"><td><input type="checkbox" data-k="on" ${it.on?'checked':''} aria-label="übernehmen"></td><td style="white-space:nowrap">${esc(dmy(it.d))}</td><td style="min-width:220px"><input data-k="x" value="${esc(it.x)}" aria-label="Beschreibung"></td><td class="num" style="font-weight:600;color:var(--${it.amt>0?'in':'out'})">${it.amt>0?'+':'−'}${f(Math.abs(it.amt))} <button type="button" data-flip title="Einnahme ⇄ Ausgabe umdrehen" aria-label="Vorzeichen umdrehen" style="min-height:30px;padding:0 8px;font-size:13px;margin-left:4px">⇄</button></td><td><select data-k="r" aria-label="MwSt">${['22','10','4','0','rc'].map(r=>`<option value="${r}" ${r===it.r?'selected':''}>${r==='rc'?'RC':r==='0'?'0 %':r+' %'}</option>`).join('')}</select></td><td class="num">${f(Math.abs(nt))}</td><td class="small mut">${it.m?`<label style="display:flex;gap:6px;align-items:flex-start;color:var(--ink,#111);font-weight:500;margin-bottom:3px"><input type="checkbox" data-k="meld" ${it.meld?'checked':''} style="width:18px;height:18px;flex:none" aria-label="an den Angebots-Assistenten melden"><span>${esc(abgText(it))}<br><span class="mut" style="font-weight:400">${it.m.typ==='ein'?'Zahlung an den Angebots-Assistenten melden':'als bezahlt melden'}</span></span></label>`:''}${esc(it.h)}</td></tr>`}).join('')||'<tr><td colspan="7" class="mut">Keine Bewegungen erkannt – bitte Spalten zuordnen.</td></tr>';
  sumB()}
 function sumB(){const S2=B.items.filter(x=>x.on),pi=S2.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0),po=S2.filter(x=>x.amt<0).reduce((s,x)=>s-x.amt,0);
  $('#bS').innerHTML=`<b>${S2.length}</b> von ${B.items.length} ausgewählt · Eingänge <b style="color:var(--in)">${f(pi)}</b> · Ausgänge <b style="color:var(--out)">${f(po)}</b>`;
- $('#bGo').textContent=S2.length+' Buchungen übernehmen';$('#bGo').disabled=!S2.length}
+ const nM=B.items.filter(x=>x.m&&x.meld).length;$('#bGo').textContent=[S2.length||!nM?S2.length+' Buchungen übernehmen':'',nM?nM+' Zahlung'+(nM>1?'en':'')+' melden':''].filter(Boolean).join(' · ');$('#bGo').disabled=!S2.length&&!nM}
 $('#bt').addEventListener('click',e=>{if(!e.target.closest('[data-flip]'))return;const it=B.items.find(x=>x.i==e.target.closest('tr').dataset.i);it.amt=-it.amt;it.bk=it.d+'|'+it.amt.toFixed(2)+'|'+it.x.slice(0,40);renderB()});
 $('#bt').addEventListener('input',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const it=B.items.find(x=>x.i==tr.dataset.i),k=e.target.dataset.k;
- if(k==='on'){it.on=e.target.checked;tr.className=it.on?'':'off';sumB()}else if(k==='x')it.x=e.target.value;else if(k==='r'){it.r=e.target.value;renderB()}});
+ if(k==='on'){it.on=e.target.checked;tr.className=it.on?'':'off';sumB()}else if(k==='meld'){it.meld=e.target.checked;sumB()}else if(k==='x')it.x=e.target.value;else if(k==='r'){it.r=e.target.value;renderB()}});
 $('#bAll').addEventListener('click',()=>{B.items.forEach(x=>x.on=true);renderB()});
 $('#bNone').addEventListener('click',()=>{B.items.forEach(x=>x.on=false);renderB()});
 $('#bRate').addEventListener('change',e=>{if(!e.target.value)return;B.items.filter(x=>x.on).forEach(x=>x.r=e.target.value);e.target.value='';renderB()});
 $('#bReset').addEventListener('click',resetB);
-$('#bGo').addEventListener('click',()=>{const S2=B.items.filter(x=>x.on);if(!S2.length)return;leaveDemo();
+$('#bGo').addEventListener('click',async()=>{const S2=B.items.filter(x=>x.on),M=B.items.filter(x=>x.m&&x.meld);if(!S2.length&&!M.length)return;
+ if(M.length){try{const n=await zahlungenMelden(M);toast(n+' Zahlung(en) an den Angebots-Assistenten gemeldet – sie werden beim nächsten Abgleich gebucht')}catch(e){toast('Melden fehlgeschlagen: '+(e.message||e));return}}
+ if(!S2.length){resetB();location.hash='buchungen';return}leaveDemo();
  const add=S2.map(x=>{const t=x.amt>0?'in':'out',g=Math.abs(x.amt);return{id:uid(),d:x.d,t,x:x.x||'(ohne Text)',n:x.r==='rc'?g:r2(g/(1+(+x.r)/100)),r:x.r,a:t==='out'?x.a:100,src:'bank',bk:x.bk}});
  entries.push(...add);const ys=add.map(e=>+e.d.slice(0,4));S.year=Math.max(...ys);years();render();markDirty();
  $('#s2').className='';$('#s3').className='on';toast(add.length+' Buchungen aus dem Kontoauszug übernommen',()=>{const ids=new Set(add.map(e=>e.id));entries=entries.filter(e=>!ids.has(e.id));render();markDirty()});
