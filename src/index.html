@@ -357,7 +357,17 @@ const hhmm=d=>d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 const snapshot=()=>JSON.stringify({app:'Jahresbilanz',format:2,saved:new Date().toISOString(),S,entries:demo?[]:entries},null,1);
 const showState=()=>{$('#save').classList.toggle('dirty',dirty);$('#save').textContent=dirty?'Speichern •':'Gespeichert';
  status(dirty?'':lastSave?'um '+hhmm(lastSave):'')};
+// Datenkern: HTT-Daten\jahresbilanz\daten.json (so finden auch HTT Büro und andere PCs die Daten); sonst wie bisher im App-Ordner
+let KFILE=null;
+async function jbKern(){await 0;if(KFILE!==null)return KFILE;KFILE='';try{if(T&&T.fs){const kp=await HTT.kernPfad();if(kp)KFILE=HTT.j(kp,'jahresbilanz',FILE)}}catch(e){}return KFILE}
 async function writeStore(txt){
+ const kf=await jbKern();
+ if(kf){const d=kf.replace(/[\\/][^\\/]*$/,''),sd=HTT.j(d,'sicherungen');await T.fs.mkdir(sd,{recursive:true}).catch(()=>{});
+  await T.fs.writeTextFile(kf+'.tmp',txt);await T.fs.rename(kf+'.tmp',kf);
+  await T.fs.writeTextFile(HTT.j(sd,'daten-'+today()+'.json'),txt);
+  try{const L=(await T.fs.readDir(sd)).map(x=>x.name).filter(n=>/^daten-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort();
+   for(const n of L.slice(0,Math.max(0,L.length-30)))await T.fs.remove(HTT.j(sd,n))}catch(e){}
+  return}
  if(T&&T.fs){const o={baseDir:T.fs.BaseDirectory.AppData};
   await T.fs.mkdir('sicherungen',{...o,recursive:true});
   await T.fs.writeTextFile(FILE+'.tmp',txt,o);await T.fs.rename(FILE+'.tmp',FILE,{oldPathBaseDir:o.baseDir,newPathBaseDir:o.baseDir});
@@ -366,6 +376,13 @@ async function writeStore(txt){
    for(const n of L.slice(0,Math.max(0,L.length-30)))await T.fs.remove('sicherungen/'+n,o)}catch(e){}
  }else localStorage.setItem(LK,txt)}
 async function readStore(){
+ const kf=await jbKern();
+ if(kf){try{if(await T.fs.exists(kf))return JSON.parse(await T.fs.readTextFile(kf))}catch(e){toast('Datei im Datenkern konnte nicht gelesen werden');return null}
+  // Umzug: bisherige Datei aus dem App-Ordner der Jahresbilanz in den Datenkern übernehmen
+  let alt=null;try{const o={baseDir:T.fs.BaseDirectory.AppData};if(await T.fs.exists(FILE,o))alt=await T.fs.readTextFile(FILE,o)}catch(e){}
+  if(!alt){try{const f=await T.path.join(await T.path.dataDir(),'com.jahresbilanz.app',FILE);if(await T.fs.exists(f))alt=await T.fs.readTextFile(f)}catch(e){}}
+  if(alt){try{const o=JSON.parse(alt);await writeStore(alt);setTimeout(()=>toast('Jahresbilanz-Daten in den Datenkern übernommen (HTT-Daten\\jahresbilanz)'),800);return o}catch(e){}}
+  try{return JSON.parse(localStorage.getItem(LK)||'null')}catch(e){return null}}
  if(T&&T.fs){const o={baseDir:T.fs.BaseDirectory.AppData};
   try{if(await T.fs.exists(FILE,o))return JSON.parse(await T.fs.readTextFile(FILE,o))}catch(e){toast('Datei konnte nicht gelesen werden')}}
  try{return JSON.parse(localStorage.getItem(LK)||'null')}catch(e){return null}}
@@ -863,6 +880,15 @@ function coRO(){const on=kOnJ()&&!!KS().firmaKern;const keys=new Set(CO_MAP.map(
  window.__jb={get HTT(){return HTT},get entries(){return entries},vatOf,buildItems,get B(){return B},get demo(){return demo},set demo(v){demo=v},saveNow,KS,kOnJ,kCheckJ,get KN(){return KN},kOpen};setInterval(()=>{if(kOnJ())kCheckJ()},300000);
  if(T&&T.fs&&L&&!L.format&&!demo)saveNow();
 })();
+
+/* HTT Büro: Einstellungen/Zwischenstände dieser Einzel-App im Datenkern ablegen (HTT-Daten\_uebergabe), damit HTT Büro sie übernehmen kann.
+   Und warnen, wenn dieselbe App gerade in HTT Büro offen ist. */
+async function httUebergabe(app,extra){try{if(window.HTT_BUERO||!HTT.fs)return;const pf=await HTT.kernPfad();if(!pf)return;const ls={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k!=='htt-ueb-hash')ls[k]=localStorage.getItem(k)}if(extra)Object.assign(ls,await extra());
+ const t=JSON.stringify(ls);let h=0;for(let i=0;i<t.length;i++)h=(Math.imul(h,31)+t.charCodeAt(i))|0;h=String(h)+':'+t.length;if(localStorage.getItem('htt-ueb-hash')===h)return;
+ const d=HTT.j(pf,'_uebergabe');await HTT.fs.mkdir(d);await HTT.fs.write(HTT.j(d,app+'.json'),JSON.stringify({app,stand:Date.now(),ls}));try{localStorage.setItem('htt-ueb-hash',h)}catch(e){}}catch(e){}}
+async function httBueroPruefen(app,name,melde){try{if(window.HTT_BUERO||!HTT.fs)return;const pf=await HTT.kernPfad();if(!pf)return;const f=HTT.j(pf,'_status',app+'.json');if(!(await HTT.fs.exists(f)))return;const s=JSON.parse(await HTT.fs.read(f));
+ if(s&&s.buero&&Date.now()-s.buero<75000)(melde||alert)(name+' ist gerade in HTT Büro geöffnet.\n\nBitte dort weiterarbeiten und diese Einzel-App schließen – sonst überschreiben sich die beiden gegenseitig die Daten.')}catch(e){}}
+if(window.__TAURI__&&!window.HTT_BUERO){setTimeout(()=>{httBueroPruefen('jahresbilanz','Die Jahresbilanz');httUebergabe('jahresbilanz')},3000);setInterval(()=>httUebergabe('jahresbilanz'),300000)}
 }
 </script>
 </body>
