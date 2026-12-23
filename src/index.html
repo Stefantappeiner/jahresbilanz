@@ -724,11 +724,11 @@ function matchEin(it,used){const X=it.xf||it.x,T=X.toUpperCase(),TN=ANr(X),amt=i
  // Sammelzahlung „R24-32+33“: weitere Nummern desselben Jahres nach „+“
  if(hits.length){const m=String(hits[0].nr).match(/(\d{2,4})\D+0*(\d+)\s*$/);if(m){L.forEach(r=>{if(hits.includes(r))return;const q=String(r.nr).match(/(\d{2,4})\D+0*(\d+)\s*$/);if(q&&q[1]===m[1]&&new RegExp(`\\+\\s*0*${q[2]}(?![0-9])`).test(T))hits.push(r)})}}
  if(hits.length>1){const s=r2(hits.reduce((a,r)=>a+r.offen,0));if(Math.abs(s-amt)<0.01)return{typ:'ein',sicher:true,refs:hits.map(r=>({id:r.id,nr:r.nr,name:r.kundeName,betrag:r.offen}))}}
- let best=null;for(const r of L){if(r.datum&&r.datum>it.d)continue;{const y=String(r.nr).match(/(\d{2,4})\D+0*\d+\s*$/);if(y&&+('20'+y[1].slice(-2))>+it.d.slice(0,4))continue}const nr=hits.includes(r),voll=Math.abs(r.offen-amt)<0.01||Math.abs(r.brutto-amt)<0.01,teil=amt<r.offen-0.01,nm=nameHit(r.kundeName,T);
+ let best=null;for(const r of L){if(r.datum&&r.datum>it.d)continue;{const y=String(r.nr).match(/(\d{2,4})\D+0*\d+\s*$/);if(y&&+('20'+y[1].slice(-2))>+it.d.slice(0,4))continue}const nr=hits.includes(r),voll=Math.abs(r.offen-amt)<0.01||Math.abs(r.brutto-amt)<0.01||(r.nachEinbehalt||[]).some(v=>Math.abs(v-amt)<=0.05),teil=amt<r.offen-0.01,nm=nameHit(r.kundeName,T);
   const sc=(nr?3:0)+(voll?2:0)+(nm?1:0);if(!nr&&!(voll&&nm))continue;
   if(!best||sc>best.sc)best={sc,r,voll,teil,nr,nm}}
  if(!best||best.sc<2)return null;const r=best.r,betrag=r2(Math.min(amt,r.offen));
- return{typ:'ein',sicher:best.sc>=4,teil:!best.voll&&best.teil,refs:[{id:r.id,nr:r.nr,name:r.kundeName,betrag}]}}
+ return{typ:'ein',sicher:best.sc>=4,teil:!best.voll&&best.teil,eb:best.voll&&best.teil,refs:[{id:r.id,nr:r.nr,name:r.kundeName,betrag}]}}
 function matchAus(it,used){const X=it.xf||it.x,T=X.toUpperCase(),TN=ANr(X),amt=-it.amt;let best=null;
  for(const r of ABG.lr){if(used.has(r.id))continue;const nr=lrNrHit(r.nr,T,TN),voll=Math.abs(r.offen-amt)<0.01,nm=nameHit(r.liefName,T);const sc=(nr?3:0)+(voll?2:0)+(nm?1:0);
   if(!(nr&&(voll||nm))&&!(voll&&nm))continue;if(!best||sc>best.sc)best={sc,r,voll}}
@@ -744,7 +744,7 @@ async function abgleich(){ABG=null;if(!kOnJ())return;
   else if(+it.d.slice(0,4)>=2027){it.on=false;it.h='Ausgabe ist schon über den Wareneingang erfasst'}});
  B.items.forEach(it=>{if(it.m||it.amt>=0||!ABG.lief.length)return;const l=ABG.lief.find(l=>nameHit(l.name,(it.xf||it.x).toUpperCase()));if(l&&!it.h)it.h='Lieferant '+l.name+' – keine offene Rechnung im Datenkern'});
  renderB()}
-function abgText(it){const m=it.m;if(!m)return'';const r=m.refs;return (m.sicher?'✅ ':'⚠ ')+(m.typ==='ein'?'Zahlung auf ':'bezahlt: ')+r.map(x=>`${x.nr} ${x.name}`).join(' + ')+(m.teil?' (Teilzahlung)':'')}
+function abgText(it){const m=it.m;if(!m)return'';const r=m.refs;return (m.sicher?'✅ ':'⚠ ')+(m.typ==='ein'?'Zahlung auf ':'bezahlt: ')+r.map(x=>`${x.nr} ${x.name}`).join(' + ')+(m.teil?' (Teilzahlung)':'')+(m.eb?' (mit Steuereinbehalt)':'')}
 async function zahlungenMelden(L){if(!L.length)return 0;const pf=KS().pfad,dir=KJ(pf,'_eingang'),p=KJ(dir,'zahlungen.json');let n=0;
  await HTT.sperre(pf,async()=>{let f={app:'htt-daten',v:1,typ:'zahlungen',eintraege:[]};try{if(await kExJ(p))f=JSON.parse(await T.fs.readTextFile(p))}catch(e){}f.eintraege=f.eintraege||[];const have=new Set(f.eintraege.map(x=>x.id));
   L.forEach(it=>it.m.refs.forEach(r=>{const id='bank:'+it.bk+'|'+r.id;if(have.has(id))return;f.eintraege.push({id,typ:it.m.typ,ref:r.id,nr:r.nr,betrag:r.betrag,datum:it.d,text:it.x.slice(0,90),von:'jahresbilanz',erstellt:new Date().toISOString()});n++}));
