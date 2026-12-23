@@ -872,8 +872,13 @@ const CO_MAP=[['firm','firma'],['street','strasse'],['zip','plz'],['city','ort']
 async function kFirmaJ(){if(!kOnJ())return;try{const p=KJ(KS().pfad,'firma.json');if(!(await kExJ(p)))return;const d=(JSON.parse(await T.fs.readTextFile(p))||{}).daten;if(!d)return;
  let ch=false;CO_MAP.forEach(([a,b])=>{if(!(b in d))return;const v=String(d[b]??'');const cur=a==='firm'?S.firm:((S.co||{})[a]||'');if(v!==cur){ch=true;if(a==='firm')S.firm=v;else S.co={...(S.co||{}),[a]:v}}});
  KS().firmaKern=true;if(ch)markDirty();applyS();coRO();$('#brandN').textContent=S.firm||'Meine Firma'}catch(e){}}
-function coRO(){const on=kOnJ()&&!!KS().firmaKern;const keys=new Set(CO_MAP.map(x=>x[0]));for(const i of $$('[data-co]')){const r=on&&keys.has(i.dataset.co);i.readOnly=r;i.classList.toggle('ro',r)}
- const h=$('#coHint');if(on&&!h)$('#coGrid').insertAdjacentHTML('beforebegin','<p id="coHint" class="small mut" style="margin:0 0 12px">🔗 Firmenname, Adresse, Steuer-, Kontakt- und Bankdaten gelten für alle Apps und werden in HTT Büro (Stammdaten → Firma) gepflegt. Inhaber, REA-Nr. und Steuerberater bleiben hier.</p>');else if(!on&&h)h.remove()}
+function coRO(){const on=kOnJ()&&!!KS().firmaKern;const keys=new Set(CO_MAP.map(x=>x[0]));for(const i of $$('[data-co]')){const r=on&&keys.has(i.dataset.co);i.readOnly=r;i.classList.toggle('ro',r);i.parentElement.hidden=r}
+ for(const c of $$('#coGrid .card'))c.hidden=on&&![...c.querySelectorAll('[data-co]')].some(i=>!i.parentElement.hidden);
+ let h=$('#coHint');if(on){const v=k=>{const e=$('#co_'+k);return e?e.value.trim():''};const E=x=>String(x).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const z=[v('firm'),[v('street'),[v('zip'),v('city')].filter(Boolean).join(' ')].filter(Boolean).join(', '),v('vat')?'MwSt. '+v('vat'):'',v('phone'),v('mail')].filter(Boolean).map(E).join(' · ');
+  if(!h){$('#coGrid').insertAdjacentHTML('beforebegin','<div id="coHint" class="card" style="margin:0 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px">Firma</h3><div id="coKurz"></div><div class="small mut" style="margin-top:2px">Gilt für alle Apps. Inhaber, REA-Nr. und Steuerberater stehen hier darunter.</div></div><button type="button" class="ghost" id="coZentrale">In HTT Büro ändern</button></div>');h=$('#coHint');
+   $('#coZentrale').addEventListener('click',()=>{if(window.HTT_BUERO&&HTT_BUERO.einstellungen)HTT_BUERO.einstellungen('firma');else alert('Bitte in HTT Büro unter Einstellungen → Firma ändern.')})}
+  $('#coKurz').innerHTML=z||'<span class="mut">noch keine Firmendaten</span>'}else if(h)h.remove()}
 
 // ---- Start
 (async()=>{
