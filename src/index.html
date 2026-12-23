@@ -32,6 +32,10 @@ input.ro{background:var(--bg,#f3f5f8);opacity:.8;cursor:default}
 details.mehr{position:relative;display:inline-block}details.mehr summary{list-style:none;cursor:pointer;border:1px solid var(--line,#d0d5dd);border-radius:8px;padding:7px 12px;background:var(--card,#fff);font-weight:700}details.mehr summary::-webkit-details-marker{display:none}
 .mmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--card,#fff);border:1px solid var(--line,#e3e7ee);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;z-index:40;min-width:220px;display:flex;flex-direction:column}.mmenu button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:6px;font:inherit;cursor:pointer;white-space:nowrap}.mmenu button:hover{background:rgba(0,0,0,.05)}
 .top{justify-content:flex-start}.top h1{margin-right:10px}
+#lesef{position:fixed;inset:0;z-index:999;background:rgba(17,24,39,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#lesef .lfb{background:#fff;color:#111827;border-radius:12px;padding:24px;max-width:500px;width:100%}
+#lesef h2{margin:0 0 8px;font-size:20px}#lesef p{margin:0 0 14px;line-height:1.5}#lesef select{width:100%;margin:4px 0 8px}#lesef .lfk{font-size:13px;color:#4b5563}
+#lesef .lfr{display:flex;gap:8px;justify-content:flex-end}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -366,7 +370,20 @@ document.addEventListener('click',e=>{if(e.target.id==='saveNowM')saveNow();docu
 // Datenkern: HTT-Daten\jahresbilanz\daten.json (so finden auch HTT Büro und andere PCs die Daten); sonst wie bisher im App-Ordner
 let KFILE=null;
 async function jbKern(){await 0;if(KFILE!==null)return KFILE;KFILE='';try{if(T&&T.fs){const kp=await HTT.kernPfad();if(kp)KFILE=HTT.j(kp,'jahresbilanz',FILE)}}catch(e){}return KFILE}
+let LESEF='';   // Datei vorhanden, aber nicht lesbar → Speichern gesperrt, bis sie wieder da ist
+const datOk=o=>!!o&&typeof o==='object'&&!Array.isArray(o)&&(Array.isArray(o.entries)||!!o.S);
+const lies2=async p=>{let f;for(let i=0;i<3;i++){try{const o=JSON.parse(await T.fs.readTextFile(p));if(datOk(o))return o;throw new Error('Inhalt ist keine Jahresbilanz')}catch(e){f=e;await new Promise(r=>setTimeout(r,400))}}throw f};
+async function lesefZeigen(){const kf=await jbKern(),sd=HTT.j(kf.replace(/[\\/][^\\/]*$/,''),'sicherungen'),L=[];
+ try{for(const n of (await T.fs.readDir(sd)).map(x=>x.name).filter(n=>/^daten-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().reverse()){if(L.length>=5)break;try{const o=JSON.parse(await T.fs.readTextFile(HTT.j(sd,n)));if(datOk(o))L.push({n,d:n.slice(6,16).split('-').reverse().join('.'),z:(o.entries||[]).length})}catch(e){}}}catch(e){}
+ const b=document.createElement('div');b.id='lesef';b.innerHTML=`<div class="lfb"><h2>Die Jahresbilanz-Datei ist nicht lesbar</h2><p>Damit nichts überschrieben wird, ist das Speichern gesperrt. Deine Datei wurde nicht verändert.</p>
+  ${L.length?`<label for="lfW">Sicherung</label><select id="lfW">${L.map((x,i)=>`<option value="${i}">${x.d} · ${x.z} Buchungen</option>`).join('')}</select><p class="lfk">Die beschädigte Datei wird vorher als Kopie aufgehoben.</p>`:'<p><b>Keine lesbare Tagessicherung gefunden.</b> Du kannst in HTT Büro unter Einstellungen → Datensicherung einen früheren Stand zurückholen.</p>'}
+  <p class="lfk">Meldung: <span id="lfM"></span></p><div class="lfr"><button type="button" id="lfN">Erneut versuchen</button>${L.length?'<button type="button" class="pri" id="lfZ">Sicherung laden</button>':''}</div></div>`;
+ document.body.appendChild(b);b.querySelector('#lfM').textContent=LESEF;b.querySelector('#lfN').onclick=()=>location.reload();
+ if(L.length)b.querySelector('#lfZ').onclick=async()=>{const z=b.querySelector('#lfZ');z.disabled=true;try{const x=L[+b.querySelector('#lfW').value],txt=await T.fs.readTextFile(HTT.j(sd,x.n));
+   await T.fs.copyFile(kf,HTT.j(sd,'defekt-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json'));
+   await T.fs.writeTextFile(kf+'.tmp',txt);await T.fs.rename(kf+'.tmp',kf);location.reload()}catch(e){z.disabled=false;b.querySelector('#lfM').textContent='Laden fehlgeschlagen: '+(e&&e.message||e)}}}
 async function writeStore(txt){
+ if(LESEF)throw new Error('gesperrt, weil die Datei nicht lesbar ist');
  const kf=await jbKern();
  if(kf){const d=kf.replace(/[\\/][^\\/]*$/,''),sd=HTT.j(d,'sicherungen');await T.fs.mkdir(sd,{recursive:true}).catch(()=>{});
   await T.fs.writeTextFile(kf+'.tmp',txt);await T.fs.rename(kf+'.tmp',kf);
@@ -383,7 +400,7 @@ async function writeStore(txt){
  }else localStorage.setItem(LK,txt)}
 async function readStore(){
  const kf=await jbKern();
- if(kf){try{if(await T.fs.exists(kf))return JSON.parse(await T.fs.readTextFile(kf))}catch(e){toast('Datei im Datenkern konnte nicht gelesen werden');return null}
+ if(kf){try{if(await T.fs.exists(kf))return await lies2(kf)}catch(e){LESEF=String(e&&e.message||e);return null}
   // Umzug: bisherige Datei aus dem App-Ordner der Jahresbilanz in den Datenkern übernehmen
   let alt=null;try{const o={baseDir:T.fs.BaseDirectory.AppData};if(await T.fs.exists(FILE,o))alt=await T.fs.readTextFile(FILE,o)}catch(e){}
   if(!alt){try{const f=await T.path.join(await T.path.dataDir(),'com.jahresbilanz.app',FILE);if(await T.fs.exists(f))alt=await T.fs.readTextFile(f)}catch(e){}}
@@ -393,7 +410,7 @@ async function readStore(){
   try{if(await T.fs.exists(FILE,o))return JSON.parse(await T.fs.readTextFile(FILE,o))}catch(e){toast('Datei konnte nicht gelesen werden')}}
  try{return JSON.parse(localStorage.getItem(LK)||'null')}catch(e){return null}}
 async function saveNow(){
- if(saving)return;saving=true;$('#save').disabled=true;
+ if(saving||LESEF)return;saving=true;$('#save').disabled=true;
  try{await writeStore(snapshot());dirty=false;lastSave=new Date();showState();return true}
  catch(e){toast('Speichern fehlgeschlagen: '+e);return false}
  finally{saving=false;$('#save').disabled=false}}
@@ -883,6 +900,7 @@ function coRO(){const on=kOnJ()&&!!KS().firmaKern;const keys=new Set(CO_MAP.map(
 // ---- Start
 (async()=>{
  const L=await readStore();
+ if(LESEF){applyS();route();render();await lesefZeigen();return}
  if(L){entries=L.entries||[];S={...S,...(L.S||{})};lastSave=L.saved?new Date(L.saved):null}
  if((S.prev||S.acc)&&!S.vy){S.vy={[S.year]:{prev:S.prev||0,acc:S.acc||0}}}delete S.prev;delete S.acc;
  if(!entries.length){demo=true;entries=DEMO.slice()}
