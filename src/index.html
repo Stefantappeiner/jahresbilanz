@@ -28,6 +28,10 @@ table{border-collapse:collapse;width:100%}th,td{padding:10px 12px;border-bottom:
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 input.ro{background:var(--bg,#f3f5f8);opacity:.8;cursor:default}
+.seg{display:inline-flex;border:1px solid var(--line,#d0d5dd);border-radius:9px;overflow:hidden;background:var(--card,#fff)}.seg button{border:0;border-radius:0;background:none;padding:7px 14px;font:inherit;font-size:13.5px;font-weight:600;color:var(--mut,#667085);cursor:pointer}.seg button+button{border-left:1px solid var(--line,#e3e7ee)}.seg button.on{background:#1d2433;color:#fff}
+details.mehr{position:relative;display:inline-block}details.mehr summary{list-style:none;cursor:pointer;border:1px solid var(--line,#d0d5dd);border-radius:8px;padding:7px 12px;background:var(--card,#fff);font-weight:700}details.mehr summary::-webkit-details-marker{display:none}
+.mmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--card,#fff);border:1px solid var(--line,#e3e7ee);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;z-index:40;min-width:220px;display:flex;flex-direction:column}.mmenu button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:6px;font:inherit;cursor:pointer;white-space:nowrap}.mmenu button:hover{background:rgba(0,0,0,.05)}
+.top{justify-content:flex-start}.top h1{margin-right:10px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -74,11 +78,12 @@ main{padding:0 clamp(16px,3vw,36px) 40px}
 </nav>
 <main>
  <header class="top">
-  <h1 id="title">Übersicht</h1>
+  <h1 id="title">Jahresbilanz</h1><div class="seg" id="jseg"><button type="button" data-go="uebersicht">Übersicht</button><button type="button" data-go="buchungen">Buchungen</button><button type="button" data-go="mwst">MwSt</button></div><span style="flex:1"></span>
   <div class="r">
    <select id="year" aria-label="Steuerjahr"></select>
    <button class="pri" id="newBtn" type="button">+ Neue Buchung</button>
    <button id="save" type="button" title="Speichern (Strg+S)">Speichern</button>
+   <details class="mehr"><summary title="Weitere">⋯</summary><div class="mmenu"><button type="button" data-go="firma">🏢 Firma</button><button type="button" data-go="einstellungen">⚙ Einstellungen</button><button type="button" data-go="kontoauszug">🏦 Kontoauszug einlesen</button><button type="button" id="saveNowM">💾 Jetzt speichern (Strg+S)</button></div></details>
    <span id="st" aria-live="polite"></span>
   </div>
  </header>
@@ -340,7 +345,7 @@ const DEMO=(()=>{const y=new Date().getFullYear(),a=[];
  return a})();
 
 
-let entries=[], demo=false, S={firm:'Meine Firma',year:new Date().getFullYear(),per:'q',prev:0,acc:0,auto:'5',co:{}};
+let entries=[], demo=false, S={firm:'Meine Firma',year:new Date().getFullYear(),per:'q',prev:0,acc:0,auto:'0',co:{}};
 
 // ---- Firmendaten
 const CO=[['Firma',[['firm','Firmenname','w'],['owner','Inhaber / Rechtsvertreter','w'],['street','Straße und Hausnummer','w'],['zip','PLZ'],['city','Ort'],['prov','Provinz']]],
@@ -355,8 +360,9 @@ let dirty=false, lastSave=null, autoT=null, saving=false;
 const status=t=>$('#st').textContent=t;
 const hhmm=d=>d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 const snapshot=()=>JSON.stringify({app:'Jahresbilanz',format:2,saved:new Date().toISOString(),S,entries:demo?[]:entries},null,1);
-const showState=()=>{$('#save').classList.toggle('dirty',dirty);$('#save').textContent=dirty?'Speichern •':'Gespeichert';
- status(dirty?'':lastSave?'um '+hhmm(lastSave):'')};
+const showState=()=>{$('#save').classList.toggle('dirty',dirty);$('#save').textContent=dirty?'Speichern •':'Gespeichert';const aus=(S.auto??'0')==='off';$('#save').hidden=!aus;
+ status(aus?(dirty?'':lastSave?'um '+hhmm(lastSave):''):(dirty?'wird gespeichert …':lastSave?'✓ gespeichert':''))};
+document.addEventListener('click',e=>{if(e.target.id==='saveNowM')saveNow();document.querySelectorAll('details.mehr[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.mmenu button'))d.removeAttribute('open')})});
 // Datenkern: HTT-Daten\jahresbilanz\daten.json (so finden auch HTT Büro und andere PCs die Daten); sonst wie bisher im App-Ordner
 let KFILE=null;
 async function jbKern(){await 0;if(KFILE!==null)return KFILE;KFILE='';try{if(T&&T.fs){const kp=await HTT.kernPfad();if(kp)KFILE=HTT.j(kp,'jahresbilanz',FILE)}}catch(e){}return KFILE}
@@ -391,7 +397,7 @@ async function saveNow(){
  try{await writeStore(snapshot());dirty=false;lastSave=new Date();showState();return true}
  catch(e){toast('Speichern fehlgeschlagen: '+e);return false}
  finally{saving=false;$('#save').disabled=false}}
-function schedule(){clearTimeout(autoT);const a=S.auto??'5';if(a==='off'||!dirty)return;autoT=setTimeout(saveNow,a==='0'?800:a*60000)}
+function schedule(){clearTimeout(autoT);const a=S.auto??'0';if(a==='off'||!dirty)return;autoT=setTimeout(saveNow,a==='0'?800:a*60000)}
 function markDirty(){dirty=true;showState();schedule()}
 const leaveDemo=()=>{if(demo){demo=false;entries=[]}};
 
@@ -435,7 +441,7 @@ let view='uebersicht';
 function route(){view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'uebersicht';
  for(const k in VIEWS)$('#v-'+k).hidden=k!==view;
  $$('.nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===(view==='kontoauszug'?'buchungen':view)?'page':'false'));
- $('#title').textContent=VIEWS[view];$('#year').style.display=['firma','einstellungen','kontoauszug'].includes(view)?'none':'';
+ $('#title').textContent=['uebersicht','buchungen','mwst','kontoauszug'].includes(view)?'Jahresbilanz':VIEWS[view];$$('#jseg button').forEach(b=>b.classList.toggle('on',b.dataset.go===(view==='kontoauszug'?'buchungen':view)));$('#year').style.display=['firma','einstellungen','kontoauszug'].includes(view)?'none':'';
  if(view==='uebersicht')draw();scrollTo(0,0)}
 addEventListener('hashchange',route);
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)location.hash=g.dataset.go});
@@ -563,13 +569,13 @@ $('#coGrid').innerHTML=CO.map(([h,fs])=>`<div class="card"><h3>${h}</h3>${fs.map
 $('#coGrid').addEventListener('input',e=>{const k=e.target.dataset.co;if(!k)return;if(k==='firm')S.firm=e.target.value;else S.co={...(S.co||{}),[k]:e.target.value};$('#brandN').textContent=S.firm||'Meine Firma';markDirty()});
 function applyS(){
  const fmt=v=>v?v.toLocaleString('de-DE',{minimumFractionDigits:2}):'';
- yearFields();$('#auto').value=S.auto??'5';
+ yearFields();$('#auto').value=S.auto??'0';
  $('#pm').setAttribute('aria-pressed',S.per==='m');$('#pq').setAttribute('aria-pressed',S.per==='q');
  for(const i of $$('[data-co]'))i.value=i.dataset.co==='firm'?S.firm:(S.co||{})[i.dataset.co]||'';
  years();svInfo()}
 $('#auto').addEventListener('change',e=>{S.auto=e.target.value;markDirty();svInfo()});
 $('#save').addEventListener('click',saveNow);
-async function svInfo(){const a=S.auto??'5';let t=a==='off'?'Automatisches Speichern ist aus – mit „Speichern“ oben oder Strg+S sichern.':'Änderungen werden '+({'0':'sofort','1':'jede Minute','5':'alle 5 Minuten','10':'alle 10 Minuten','30':'alle 30 Minuten'}[a])+' gespeichert, jederzeit auch mit Strg+S.';
+async function svInfo(){const a=S.auto??'0';let t=a==='off'?'Automatisches Speichern ist aus – mit „Speichern“ oben oder Strg+S sichern.':'Änderungen werden '+({'0':'sofort','1':'jede Minute','5':'alle 5 Minuten','10':'alle 10 Minuten','30':'alle 30 Minuten'}[a])+' gespeichert, jederzeit auch mit Strg+S.';
  if(T&&T.path){try{t+=' Speicherort: '+await T.path.appDataDir()+' (Tageskopien der letzten 30 Tage im Unterordner „sicherungen“).'}catch(e){}}
  else t+=' Browser-Version: Daten bleiben nur in diesem Browser.';
  $('#svInfo').textContent=t}
@@ -578,7 +584,7 @@ $('#bkExp').addEventListener('click',async()=>{const txt=snapshot(),name='Jahres
   else{await navigator.clipboard.writeText(txt);toast('Sicherung in die Zwischenablage kopiert')}}catch(e){toast('Sicherung fehlgeschlagen: '+e)}});
 $('#bkImp').addEventListener('change',async ev=>{const fl=ev.target.files[0];ev.target.value='';if(!fl)return;
  try{const d=JSON.parse(await fl.text());if(!Array.isArray(d.entries))throw 'keine Jahresbilanz-Sicherung';
-  demo=false;entries=d.entries;S={...S,...(d.S||{})};if((S.prev||S.acc)&&!S.vy)S.vy={[S.year]:{prev:S.prev||0,acc:S.acc||0}};delete S.prev;delete S.acc;applyS();render();markDirty();await saveNow();toast('Sicherung geladen: '+entries.length+' Buchungen')}catch(e){toast('Laden fehlgeschlagen: '+e)}});
+  demo=false;entries=d.entries;S={...S,...(d.S||{})};if(!S.autoMig){if(S.auto==='5')S.auto='0';S.autoMig=1}if((S.prev||S.acc)&&!S.vy)S.vy={[S.year]:{prev:S.prev||0,acc:S.acc||0}};delete S.prev;delete S.acc;applyS();render();markDirty();await saveNow();toast('Sicherung geladen: '+entries.length+' Buchungen')}catch(e){toast('Laden fehlgeschlagen: '+e)}});
 
 // ---- CSV
 function parseCSV(txt){const out=[],bad=[];
